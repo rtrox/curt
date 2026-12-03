@@ -1,6 +1,6 @@
 # PRD: self-hosted URL shortener on Cloudflare Workers
 
-Status: built and tested locally, not deployed · 2026-11-25
+Status: deployed · 2026-12-02
 
 Project name: `curt`. License: MIT. Example domains below use `go.example`.
 
@@ -104,8 +104,8 @@ Sized for: a few signed-in users, 10,000 links, 10,000 clicks/day.
 | Availability | Redirects do not depend on the owner's servers, the sign-in provider or Grafana |
 | Cost | $0/month on the free plan; $5/month on Workers Paid |
 | Scale | Same design from 10k to millions of clicks/day; upgrading plan is the only change |
-| Security | No secrets in the repo, hashed tokens, rate limits on API and sign-in, Origin checks, audit record for link changes |
-| Delivery | GitHub Actions; Worker deployed from CI; CLI binaries on releases and a CLI image on GHCR |
+| Security | No secrets in the repo, hashed tokens, a daily limit on each member's link changes, a rate-limit rule on each zone, request size limits, Origin checks, audit record for link changes, https and HSTS on every host |
+| Delivery | GitHub Actions for tests and releases; Workers deployed from the owner's machine, because Cloudflare deploy tokens cannot be limited to one Worker; CLI binaries on releases and a CLI image on GHCR |
 | Recovery | Scheduled export of links, with a tested restore |
 
 No Kubernetes component is planned. The Kubernetes requirement applied to a self-hosted app, and this design has none.

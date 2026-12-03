@@ -2,14 +2,16 @@ import { isReservedSlug, isValidCustomSlug, normalizeSlug } from '@curt/shared';
 import { availabilityQuery, createLinkSchema, listLinksQuery, updateLinkSchema } from '@curt/shared/schemas';
 import type { deletePendingSchema, exportSchema, Me, PublicConfig, resyncSchema } from '@curt/shared/schemas';
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import type { Context } from 'hono';
 import qrcode from 'qrcode-generator';
 import type { z } from 'zod';
 import { oidcScope } from '../auth/config.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { shortHosts } from '../lib/config.ts';
-import { ApiError } from '../lib/errors.ts';
+import { ApiError, tooLarge } from '../lib/errors.ts';
 import type { AppEnv, Auth } from '../types.ts';
+import { requireWriteBudget } from './budget.ts';
 import {
   decodeListCursor, decodeResyncCursor, encodeListCursor, encodeResyncCursor, parse, readJson, requireFuture, requireVersion,
   resolveDestination, resolveDomain,
@@ -19,6 +21,8 @@ import { resyncPage } from './sync.ts';
 import type { Background } from './sync.ts';
 
 const EXPORT_PAGE = 500;
+// A 4,096-character destination written entirely as \u escapes, plus tags and the rest, fits with room to spare.
+const linkBody = bodyLimit({ maxSize: 32_768, onError: tooLarge });
 
 /** Mounted at /api/v1. Owned by the API task. */
 export const apiRoutes = new Hono<AppEnv>();
@@ -81,9 +85,10 @@ apiRoutes.get('/links', async (c) => {
   return c.json({ links, nextCursor: next && encodeListCursor(next) });
 });
 
-apiRoutes.post('/links', async (c) => {
+apiRoutes.post('/links', linkBody, async (c) => {
   const auth = requireAuth(c.var.auth);
   const body = parse(createLinkSchema, await readJson(c));
+  await requireWriteBudget(c.env, auth);
   const domain = resolveDomain(c.env, body.domain);
   const destination = resolveDestination(c.env, body.destination);
   requireFuture(body.expiresAt);
@@ -117,11 +122,12 @@ apiRoutes.get('/links/:id', async (c) => {
   return c.json(await getLink(c.env, auth, c.req.param('id')));
 });
 
-apiRoutes.patch('/links/:id', async (c) => {
+apiRoutes.patch('/links/:id', linkBody, async (c) => {
   const auth = requireAuth(c.var.auth);
   const id = c.req.param('id');
   const version = requireVersion(c.req.header('if-match'));
   const change = parse(updateLinkSchema, await readJson(c));
+  await requireWriteBudget(c.env, auth);
   if (change.destination !== undefined) change.destination = resolveDestination(c.env, change.destination);
   const current = await getLink(c.env, auth, id);
   // A form may send back the expiry of a link that has already expired; only a new value has to be in the future.
@@ -132,6 +138,7 @@ apiRoutes.patch('/links/:id', async (c) => {
 apiRoutes.delete('/links/:id', async (c) => {
   const auth = requireAuth(c.var.auth);
   const id = c.req.param('id');
+  await requireWriteBudget(c.env, auth);
   if (await finish(c, (background) => deleteLink(c.env, auth, background, id))) return c.body(null, 204);
   const body: z.infer<typeof deletePendingSchema> = { syncPending: true };
   return c.json(body, 202);

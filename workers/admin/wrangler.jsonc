@@ -25,6 +25,7 @@
     "ALLOWED_GROUP": "links",
     "ADMIN_GROUP": "links-admin",
     "METRICS_MAX_LINKS": "1000",
+    "LINK_WRITES_PER_DAY": "100",
     "ACCOUNT_ID": "REPLACE_ACCOUNT_ID"
   }
   // Secrets: COOKIE_KEY, AE_TOKEN, and optionally OIDC_CLIENT_SECRET

@@ -9,3 +9,6 @@ export class ApiError extends HTTPException {
     this.code = code;
   }
 }
+
+/** onError for hono's bodyLimit. */
+export const tooLarge = (): never => { throw new ApiError(413, 'too_large', 'The request is too large.'); };

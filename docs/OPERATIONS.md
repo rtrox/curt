@@ -32,11 +32,11 @@ Resync uses one KV write per link. The free plan allows 1,000 KV writes a day, s
 
 ## When a change is pending
 
-If a change says it is pending, the old link may keep working until the hourly job repairs it. Try the change again. On the free plan, once the day's 1,000 KV writes are used, changes stay pending until midnight UTC, including disabling a link. Workers Paid removes that daily limit.
+If a change says it is pending, the old link may keep working until the hourly job repairs it. Try the change again. On the free plan, once the day's 1,000 KV writes are used, changes stay pending until midnight UTC, including disabling a link. The per-member limit below is there so that one member cannot cause this. Workers Paid removes the daily KV limit.
 
 ## Rate limiting
 
-Nothing in this repository limits request rates. Add a Cloudflare rate-limit rule before sharing links widely: without one, anyone can use up the free plan's daily requests and stop every link. Check how many rules your plan allows; cover the short domains first.
+curt limits each member to `LINK_WRITES_PER_DAY` link creates, edits and deletes per UTC day (default 100) and answers 429 after that; admins are not limited. That protects the daily KV writes, not the daily requests. Nothing in this repository limits request rates otherwise. Add a Cloudflare rate-limit rule before sharing links widely: without one, anyone can use up the free plan's daily requests and stop every link. On the free plan that is one rule per zone, per IP address, over 10 seconds, blocking for 10 seconds; it cannot match a host or count 404s. It stops one busy client, not a distributed flood. A short domain and a dashboard in the same zone share that rule. Country or bot rules on a zone also apply to people following links there.
 
 ## Private names
 

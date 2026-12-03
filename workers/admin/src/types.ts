@@ -19,6 +19,8 @@ export interface Env {
   /** Optional comma-separated subject IDs that are admins, for providers that send no groups claim. */
   ADMIN_SUBJECTS?: string;
   METRICS_MAX_LINKS: string;
+  /** Link creates, edits and deletes a member may make per UTC day. Default 100; 0 means no limit. */
+  LINK_WRITES_PER_DAY?: string;
   ACCOUNT_ID: string;
   COOKIE_KEY: string;
   AE_TOKEN: string;

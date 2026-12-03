@@ -8,7 +8,7 @@ A private, multi-domain URL shortener for your own Cloudflare account. Redirects
 - Prometheus `/metrics` and a Grafana dashboard
 - Free up to 100,000 requests a day, then $5 a month for up to about 10 million redirects
 
-**Status:** new. Tested locally; not yet proven on a live deployment.
+**Status:** new. Running on one live deployment since November 2026.
 
 ## How it works
 
@@ -38,7 +38,7 @@ Open http://localhost:8790. A stub provider lets you sign in as an admin, a memb
 
 ## Deploy
 
-You need a Cloudflare account with your short domains on it, and an OIDC provider. The configuration files in `workers/*/wrangler.jsonc` hold example values: keep your own in an untracked copy named `*.local.jsonc` and pass it with `-c`.
+You need a Cloudflare account with your short domains on it, and an OIDC provider. The configuration files in `workers/*/wrangler.jsonc` hold example values; your own are filled in by a script, so nothing private is committed.
 
 1. **Create storage.** A D1 database named `curt` and a KV namespace, from the dashboard, Wrangler, or OpenTofu. Put their IDs in both configurations.
 2. **Register an OIDC client.** Public client, PKCE, callback `https://<ADMIN_HOST>/auth/callback`. Restrict it to your group in the provider as well.
@@ -47,7 +47,35 @@ You need a Cloudflare account with your short domains on it, and an OIDC provide
 5. **Build** the dashboard with `npm run build`.
 6. **Apply migrations**, then deploy both Workers.
 7. **Attach domains.** Each short domain to the redirect Worker, the dashboard host to the admin Worker.
-8. **Add a rate-limit rule** covering 404s on the short domains, and `/auth/*` and `/api/*` on the dashboard host.
+8. **Add a rate-limit rule** to each zone. The free plan allows one per zone, matched by path and counted per IP address over 10 seconds, so use one rule for every path, with a limit well above normal browsing. Paid plans can add rules for 404s, `/auth/*` and `/api/*`.
+
+### Deploy from your machine
+
+If the account has never used Workers, open the Workers page in the Cloudflare dashboard once: that creates the account's `workers.dev` subdomain, which the hourly job's schedule needs even though curt doesn't use it. Also enable Analytics Engine once, on its page under Workers in the dashboard. Sign in once with `npx wrangler login`, which keeps the credential on your machine. Put the variables below, plus `D1_ID` and `KV_ID`, in a file outside the repository, one `NAME='value'` per line. Then:
+
+```bash
+npm ci && npm run build
+```
+
+```bash
+node --env-file=/path/to/my.env scripts/deploy-config.mjs
+```
+
+It writes `workers/*/wrangler.deploy.local.jsonc`, which Git ignores, and refuses unfinished values. Then, in `workers/admin`:
+
+```bash
+npx wrangler d1 migrations apply curt --remote -c wrangler.deploy.local.jsonc
+```
+
+Run `npx wrangler deploy -c wrangler.deploy.local.jsonc` in `workers/admin` and in `workers/redirect`. Set each secret once, in `workers/admin`:
+
+```bash
+npx wrangler secret put COOKIE_KEY -c wrangler.deploy.local.jsonc
+```
+
+```bash
+npx wrangler secret put AE_TOKEN -c wrangler.deploy.local.jsonc
+```
 
 Let one tool own each resource. If OpenTofu manages custom domains, leave them out of the Wrangler configuration.
 
@@ -65,6 +93,7 @@ Let one tool own each resource. If OpenTofu manages custom domains, leave them o
 | `ALLOWED_GROUP`, `ADMIN_GROUP` | admin | Group names. An empty `ALLOWED_GROUP` trusts the provider's own restriction |
 | `ADMIN_SUBJECTS` | admin | Optional subject IDs that are admins, for providers that send no groups |
 | `METRICS_MAX_LINKS` | admin | Per-link series in `/metrics` |
+| `LINK_WRITES_PER_DAY` | admin | Link creates, edits and deletes each member may make per UTC day. Default 100; `0` turns the limit off. Admins are not limited. On the free plan, keep members × this value well under 1,000, the account's daily KV writes |
 | `ACCOUNT_ID` | admin | Your Cloudflare account ID |
 
 ### Private or public provider?

@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { createMiddleware } from 'hono/factory';
-import { ApiError } from '../lib/errors.ts';
+import { ApiError, tooLarge } from '../lib/errors.ts';
 import { dashboard } from '../lib/pages.ts';
 import type { AppEnv } from '../types.ts';
 import { exchangeMode, oidcScope, redirectUri } from './config.ts';
@@ -25,7 +25,6 @@ const onlyIn = (mode: 'browser' | 'server') => createMiddleware<AppEnv>(async (c
   await next();
 });
 
-const tooLarge = () => { throw new ApiError(413, 'too_large', 'The request is too large.'); };
 
 authRoutes.post('/begin', onlyIn('browser'), async (c) => {
   const nonce = randomToken();

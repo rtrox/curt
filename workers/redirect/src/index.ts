@@ -73,10 +73,22 @@ async function decide(env: Env, domain: DomainConfig, pathname: string): Promise
   return reserved ?? (await resolveSlug(env, domain.host, path));
 }
 
+/** Local development runs over plain http. */
+const isLocal = (host: string) => host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host.endsWith('.localhost');
+
+/** Browsers that have seen this use https for the domain from then on, even when someone types or pastes http. */
+const HSTS = 'max-age=31536000';
+
 async function handle(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
   const domain = findDomain(env.DOMAINS, url.hostname);
   if (!domain) return errorPage('not_found');
+  // Over plain http, anyone on the path could rewrite the Location header, so send the visitor to https first.
+  // Cloudflare's "Always Use HTTPS" does this before the Worker runs; this covers zones without it.
+  if (url.protocol === 'http:' && !isLocal(url.hostname)) {
+    url.protocol = 'https:';
+    return new Response(null, { status: 301, headers: { Location: url.href, 'Cache-Control': 'private, no-store' } });
+  }
 
   const decision = await decide(env, domain, url.pathname);
   if (decision instanceof Response) return decision;
@@ -93,6 +105,7 @@ export default {
       return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD', 'Cache-Control': 'private, no-store' } });
     }
     const response = await handle(request, env, ctx);
+    if (new URL(request.url).protocol === 'https:') response.headers.set('Strict-Transport-Security', HSTS);
     return request.method === 'HEAD' ? new Response(null, response) : response;
   },
 } satisfies ExportedHandler<Env>;

@@ -45,6 +45,30 @@ describe('redirects', () => {
     expect(a.headers.get('Cache-Control')).toBe('private, no-store');
   });
 
+  it('sends plain http to https before looking anything up, and records no click', async () => {
+    await kvPut('go.example', 'plain');
+    const t = setup();
+    const r = await t.send('http://go.example/plain?x=1');
+    expect([r.status, location(r)]).toEqual([301, 'https://go.example/plain?x=1']);
+    expect(r.headers.get('Strict-Transport-Security')).toBeNull();
+    expect(t.calls.kvGet).toEqual([]);
+    expect(t.points).toEqual([]);
+  });
+
+  it('marks every https answer for HSTS, without including subdomains', async () => {
+    await kvPut('go.example', 'hsts');
+    const t = setup();
+    for (const url of ['https://go.example/hsts', 'https://go.example/', 'https://go.example/nope', 'https://go.example/robots.txt']) {
+      expect((await t.send(url)).headers.get('Strict-Transport-Security'), url).toBe('max-age=31536000');
+    }
+    expect((await t.send('https://go.example/hsts', { method: 'HEAD' })).headers.get('Strict-Transport-Security')).toBe('max-age=31536000');
+  });
+
+  it('allows plain http for local development', async () => {
+    const t = setup({ DOMAINS: '[{"host":"127.0.0.1","root":"https://example.com"},{"host":"go.localhost","root":"https://example.com"}]' });
+    for (const url of ['http://127.0.0.1/', 'http://go.localhost/']) expect((await t.send(url)).status, url).toBe(302);
+  });
+
   it('answers HEAD like GET without a body', async () => {
     await kvPut('go.example', 'head');
     const t = setup();

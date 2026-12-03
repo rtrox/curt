@@ -1,7 +1,7 @@
 import { createTokenSchema, type ApiToken } from '@curt/shared/schemas';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
-import { ApiError } from '../lib/errors.ts';
+import { ApiError, tooLarge } from '../lib/errors.ts';
 import type { AppEnv } from '../types.ts';
 import { readSessionCookie } from './cookies.ts';
 import { nowSeconds, sha256 } from './crypto.ts';
@@ -24,7 +24,6 @@ tokenRoutes.get('/', async (c) => {
   return c.json({ tokens: results });
 });
 
-const tooLarge = () => { throw new ApiError(413, 'too_large', 'The request is too large.'); };
 
 tokenRoutes.post('/', bodyLimit({ maxSize: 4096, onError: tooLarge }), async (c) => {
   const auth = requireSession(c.var.auth);

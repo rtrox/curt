@@ -13,7 +13,15 @@ import type { AppEnv, Env } from './types.ts';
 const app = new Hono<AppEnv>();
 
 app.use('*', async (c, next) => {
-  if (new URL(c.req.url).hostname !== c.env.ADMIN_HOST.toLowerCase()) return c.text('Not found', 404);
+  const url = new URL(c.req.url);
+  if (url.hostname !== c.env.ADMIN_HOST.toLowerCase()) return c.text('Not found', 404);
+  if (url.protocol === 'http:' && url.hostname !== 'localhost') {
+    // Only page views are redirected. Anything that may carry a token or a write is refused, so a client
+    // configured with http fails visibly instead of sending its token in the clear every time.
+    const page = c.req.method === 'GET' && !/^\/(api|auth|metrics)(\/|$)/.test(url.pathname);
+    url.protocol = 'https:';
+    return page ? c.redirect(url.href, 301) : c.json({ error: { code: 'https_required', message: 'Use https.' } }, 403);
+  }
   await next();
   c.res.headers.set('x-content-type-options', 'nosniff');
   c.res.headers.set('referrer-policy', 'no-referrer');

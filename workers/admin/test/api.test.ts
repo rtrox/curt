@@ -96,6 +96,15 @@ describe('create', () => {
     expect(await code(r)).toBe(expected);
     expect(await count('SELECT count(*) AS n FROM links')).toBe(0);
   });
+  it('refuses an oversized body before reading it, on create and edit', async () => {
+    const big = { destination: `https://example.com/${'a'.repeat(40_000)}` };
+    const r = await call(ana, 'POST', '/links', { body: big });
+    expect([r.status, await code(r)]).toEqual([413, 'too_large']);
+    const l = await create(ana);
+    const p = await patch(ana, l, l.version, big);
+    expect([p.status, await code(p)]).toEqual([413, 'too_large']);
+  });
+
   it('rejects a body that is not JSON', async () => {
     const r = await call(ana, 'POST', '/links');
     expect([r.status, await code(r)]).toEqual([400, 'invalid_request']);
@@ -432,5 +441,58 @@ describe('tag cache', () => {
     expect(await tags(admin)).toEqual(['a']);
     expect(await tags(ben)).toEqual([]);
     expect(await tags({ ...admin, isAdmin: false })).toEqual([]);
+  });
+});
+
+describe('daily write limit', () => {
+  const limited = (n: string) => ({ ...env, LINK_WRITES_PER_DAY: n });
+  beforeEach(async () => { await env.DB.prepare("DELETE FROM audit WHERE user_id IN ('u-ben', 'u-admin')").run(); });
+
+  it('counts creates, edits and deletes, then refuses with 429', async () => {
+    const e = limited('3');
+    const l = await create(ben, {}, e);
+    expect((await patch(ben, l, l.version, { tags: ['x'] }, e)).status).toBe(200);
+    expect((await call(ben, 'DELETE', `/links/${l.id}`, { env: e })).status).toBeLessThan(300);
+    const r = await call(ben, 'POST', '/links', { body: { destination: 'https://example.com/b' }, env: e });
+    expect(r.status).toBe(429);
+    expect(await code(r)).toBe('daily_limit');
+  });
+
+  it('refuses edits and deletes too once the limit is reached, without changing anything', async () => {
+    const l = await create(ben, {}, limited('1'));
+    const e = limited('1');
+    expect((await patch(ben, l, l.version, { destination: 'https://example.com/changed' }, e)).status).toBe(429);
+    expect((await call(ben, 'DELETE', `/links/${l.id}`, { env: e })).status).toBe(429);
+    expect((await json<Link>(await call(ben, 'GET', `/links/${l.id}`))).destination).toBe('https://example.com/a');
+  });
+
+  it('does not count failed requests', async () => {
+    const e = limited('1');
+    expect((await call(ben, 'POST', '/links', { body: { destination: 'ftp://x' }, env: e })).status).toBe(400);
+    expect((await call(ben, 'POST', '/links', { body: { destination: 'https://example.com/ok' }, env: e })).status).toBe(201);
+  });
+
+  it('only counts today', async () => {
+    await env.DB.prepare("INSERT INTO audit (id, at, user_id, action) VALUES ('old', ?, 'u-ben', 'link.create')")
+      .bind(Math.floor(Date.now() / 1000) - 86_400).run();
+    expect((await call(ben, 'POST', '/links', { body: { destination: 'https://example.com/ok' }, env: limited('1') })).status).toBe(201);
+  });
+
+  it('lets admins through, so they can always take a link down', async () => {
+    const e = limited('1');
+    const l = await create(ben, {}, e);
+    await create(admin, {}, e);
+    expect((await call(admin, 'DELETE', `/links/${l.id}`, { env: e })).status).toBeLessThan(300);
+  });
+
+  it('is off at 0 and falls back to 100 when unset or invalid', async () => {
+    const { writesPerDay } = await import('../src/api/budget.ts');
+    expect(writesPerDay(limited('0'))).toBe(0);
+    const { LINK_WRITES_PER_DAY: _, ...unset } = limited('5');
+    expect(writesPerDay(unset)).toBe(100);
+    expect(writesPerDay(limited(' '))).toBe(100);
+    expect(writesPerDay(limited('lots'))).toBe(100);
+    const e = limited('0');
+    for (let i = 0; i < 3; i++) await create(ben, {}, e);
   });
 });

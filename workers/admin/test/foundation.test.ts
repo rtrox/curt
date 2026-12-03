@@ -18,3 +18,15 @@ it('rejects cross-site writes', async () => {
   const r = await call('/api/v1/links', { method: 'POST', headers: { origin: 'https://evil.example' } });
   expect(r.status).toBe(403);
 });
+it('redirects plain-http pages to https, and refuses everything else', async () => {
+  const plain = (path: string, init?: RequestInit) => (exports as unknown as { default: Fetcher }).default.fetch(new Request(`http://app.go.example${path}`, { redirect: 'manual', ...init }));
+  const page = await plain('/tokens?x=1');
+  expect(page.status).toBe(301);
+  expect(page.headers.get('location')).toBe('https://app.go.example/tokens?x=1');
+  for (const path of ['/api/v1/me', '/api/v1/config', '/auth/callback', '/metrics', '/metrics/']) {
+    const r = await plain(path, { headers: { authorization: 'Bearer x' } });
+    expect(r.status).toBe(403);
+    expect(r.headers.get('location')).toBeNull();
+  }
+  expect((await plain('/', { method: 'POST' })).status).toBe(403);
+});

@@ -1,6 +1,6 @@
 # Architecture
 
-Status: built and tested locally, not deployed · 2026-11-25 · implements [PRD](PRD.md) draft 4
+Status: deployed · 2026-12-02 · implements [PRD](PRD.md) draft 4
 
 The project is `curt`. Examples use `go.example` for a short domain and `app.go.example` for the dashboard.
 
@@ -245,12 +245,13 @@ Counters are totals since the month began, so a missed scrape loses nothing with
 | `ALLOWED_GROUP`, `ADMIN_GROUP` | admin | group names |
 | `VISITOR_MODE` | redirect | `off`, `hash`, `full` |
 | `METRICS_MAX_LINKS` | admin | `1000` |
+| `LINK_WRITES_PER_DAY` | admin | `100`; `0` means no limit |
 | `COOKIE_KEY`, `AE_TOKEN` | admin secrets | |
 
 ## 12. Deployment
 
 - **OpenTofu** (the owner's own infrastructure repo) manages D1, KV, DNS, custom domains, rate-limit rules and tokens.
-- **Wrangler in CI** manages Worker code and migrations, with resource IDs from CI variables.
+- **Wrangler**, from the owner's machine with their own login, manages Worker code and migrations. Automated deploys are deferred: a deploy token cannot be limited to one Worker, so they need their own design.
 - Each resource has one manager. Custom domains are not in the wrangler config when OpenTofu owns them.
 - Users without OpenTofu follow a wrangler-only path in the README.
 - Migrations only add, run before deploy, and stay compatible with the previous Worker version, so rollback is a redeploy.
@@ -268,7 +269,10 @@ Counters are totals since the month began, so a missed scrape loses nothing with
 ## 14. Security notes
 
 - The redirect Worker is an open redirector by design, limited to signed-in creators. Destinations are `http` and `https` only, with no embedded credentials.
-- Rate-limit rules cover 404s on short domains, `/auth/*` and `/api/*`.
+- Each link create, edit and delete writes KV once, and the free plan allows 1,000 KV writes a day for the whole account. Members are therefore limited to `LINK_WRITES_PER_DAY` such changes per UTC day, counted from the audit table, and get a 429 after that. Admins are exempt, so they can always disable or delete a link. Without this, one member could use up the day's writes and keep a link they had pointed somewhere harmful working until midnight UTC.
+- Short domains send plain `http` to `https` with a 301 before any lookup, and every `https` answer carries `Strict-Transport-Security: max-age=31536000`, without `includeSubDomains`, since other subdomains of a short domain are not curt's.
+- Request bodies are capped: 32 KB for link create and edit, 4 KB for tokens, 64 KB for sign-in.
+- A rate-limit rule covers each zone. The free plan allows one per zone, by path and IP address only; paid plans can also cover 404s on short domains, `/auth/*` and `/api/*`.
 - Error pages never echo the requested slug unescaped.
 - Logs omit cookies, authorization headers, tokens and visitor addresses.
 

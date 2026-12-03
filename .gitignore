@@ -3,6 +3,7 @@ dist/
 .wrangler/
 .dev.vars
 *.local.jsonc
+*.local.env
 test-results/
 playwright-report/
 spike/oidc/jwks.json
