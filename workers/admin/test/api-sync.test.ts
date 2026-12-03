@@ -292,7 +292,9 @@ describe('drain order', () => {
     const a = await create(ana);
     const b = await create(ana);
     await backlog(3000);
-    await env.DB.prepare("UPDATE links SET disabled = 1 WHERE id > '0-02000' AND id < '1'").run(); // Disabled from the start, as an import makes them.
+    // Disabled from the start, as an import makes them. Only backlog IDs start with "0-": a and b have random
+    // UUIDs, and one starting with 0 would otherwise be disabled here too, with no version change to sync.
+    await env.DB.prepare("UPDATE links SET disabled = 1 WHERE id LIKE '0-%' AND id > '0-02000'").run();
     await patch(ana, a, 1, { disabled: true }, brokenKv());
     await remove(b, brokenKv());
     const watched = withKv({});
