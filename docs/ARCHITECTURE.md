@@ -57,8 +57,7 @@ migrations/           D1 SQL
 cli/                  Go
 grafana/              dashboard JSON and data source guide
 dev/                  runs everything locally with stub services
-scripts/              private-name check to run before pushing
-spike/                throwaway test of private-provider sign-in
+scripts/              deploy configuration and private-name check
 docs/                 PRD, architecture, operations
 ```
 
