@@ -155,12 +155,23 @@ describe('metrics', () => {
     expect(text).toContain('curt_links_omitted 2\n');
   });
 
-  it('reports sampling from either query', async () => {
+  it('reports sampling of link clicks from either query', async () => {
     mockAe([], [{ link_id: 'a', domain: 'go.example', slug: 'a', clicks: 20, bots: 0, max_interval: '10' }]);
     expect(await (await get(env)).text()).toContain('curt_metrics_sampled 1\n');
     vi.restoreAllMocks();
-    mockAe([{ domain: 'go.example', outcome: 'root', clicks: 20, bots: 0, max_interval: 2, links: 1 }], []);
+    mockAe([{ domain: 'go.example', outcome: 'ok', clicks: 20, bots: 0, max_interval: 2, links: 1 }], []);
     expect(await (await get(freshEnv())).text()).toContain('curt_metrics_sampled 1\n');
+  });
+
+  it('ignores sampling of other outcomes, but still weights their counts', async () => {
+    mockAe([
+      { domain: 'go.example', outcome: 'not_found', clicks: 900, bots: 0, max_interval: 9, links: 1 },
+      { domain: 'go.example', outcome: 'root', clicks: 40, bots: 0, max_interval: 2, links: 1 },
+      { domain: 'go.example', outcome: 'ok', clicks: 3, bots: 0, max_interval: 1, links: 1 },
+    ], [{ link_id: 'a', domain: 'go.example', slug: 'a', clicks: 3, bots: 0, max_interval: 1 }]);
+    const text = await (await get(freshEnv())).text();
+    expect(text).toContain('curt_metrics_sampled 0\n');
+    expect(text).toContain('curt_clicks_total{domain="go.example",outcome="not_found",bot="0"} 900\n');
   });
 
   it('escapes label values', async () => {

@@ -76,8 +76,13 @@ export async function renderMetrics(env: Env, now: Date): Promise<string> {
     const domain = toText(r.domain);
     const outcome = toText(r.outcome);
     totals.set(JSON.stringify([domain, outcome]), { domain, outcome, clicks: toNumber(r.clicks), bots: toNumber(r.bots) });
-    sampled ||= toNumber(r.max_interval) > 1;
-    if (outcome === 'ok') linksClicked += toNumber(r.links);
+    // Only link clicks set the flag. Scanners requesting unknown slugs all share one index and are sampled
+    // early, so counting those rows would raise the flag on almost every deployment and make it meaningless.
+    // Their counts are still weighted by the sample interval, so totals stay correct as estimates.
+    if (outcome === 'ok') {
+      sampled ||= toNumber(r.max_interval) > 1;
+      linksClicked += toNumber(r.links);
+    }
   }
   const perLink: Sample[] = [];
   for (const r of linkRows.slice(0, cap)) {
@@ -94,7 +99,7 @@ export async function renderMetrics(env: Env, now: Date): Promise<string> {
       [...totals.values()].flatMap((t) => splitByBot({ domain: t.domain, outcome: t.outcome }, t.clicks, t.bots))),
     family('curt_link_clicks_total', 'counter', 'Successful redirects per link since the start of the UTC month, most clicked links only.', perLink),
     family('curt_links_omitted', 'gauge', 'Links with clicks this month that are left out by the cap.', [{ labels: {}, value: omitted }]),
-    family('curt_metrics_sampled', 'gauge', '1 if any source row was sampled, so values are estimates.', [{ labels: {}, value: sampled ? 1 : 0 }]),
+    family('curt_metrics_sampled', 'gauge', '1 if link click counts were sampled, so they are estimates. Other outcomes may be sampled without setting this.', [{ labels: {}, value: sampled ? 1 : 0 }]),
     family('curt_links', 'gauge', 'Links stored, refreshed at most every 15 minutes.',
       Object.entries(counts).map(([domain, value]) => ({ labels: { domain }, value }))),
   ].join('');

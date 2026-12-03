@@ -21,4 +21,4 @@ groups:
         labels:
           severity: info
         annotations:
-          summary: curt click counts are estimates, because Analytics Engine sampled the data.
+          summary: curt link click counts are estimates, because Analytics Engine sampled them.

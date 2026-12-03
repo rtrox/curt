@@ -45,7 +45,7 @@ Import `curt-dashboard.json`, then pick the two data sources from the menus at t
 ## Reading the numbers
 
 - **Counters reset each UTC month.** Always use `increase()` or `rate()`, never the raw value. A missed scrape within a month loses nothing. An outage across the start of a month loses the clicks after the last scrape of the old month; detail is still in Analytics Engine.
-- **Sampling.** At high volume Analytics Engine samples, and `curt_metrics_sampled` becomes 1. Values are then estimates and can fall between scrapes, which looks like a reset and makes `increase()` too high. Check that gauge before trusting a report.
+- **Sampling.** Analytics Engine samples rows that share an index. Requests matching no link all share one, so 404 and bare-domain counts from scanners are often estimates even at low volume. Link clicks are indexed per link and are sampled only at high volume; when they are, `curt_metrics_sampled` becomes 1. Sampled values can fall between scrapes, which looks like a reset and makes `increase()` too high. Check that gauge before trusting a per-link report.
 - **Bots.** `bot="1"` marks known bots. Filter with `bot="0"` for people. Do not filter when comparing with request limits.
 - **Outcomes.** `curt_clicks_total` counts every request by `outcome`. `curt_link_clicks_total` counts successful redirects only.
 - **Per-link series are capped** by `METRICS_MAX_LINKS`, default 1,000, most clicked first. `curt_links_omitted` says how many were left out. Domain totals are always complete. A link's first sample of the month may already be above zero, and `increase()` does not see clicks before the first sample of a new series.

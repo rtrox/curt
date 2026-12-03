@@ -228,10 +228,10 @@ The job does no click counting. It exists only for repair and housekeeping.
 | `curt_clicks_total` | `domain`, `outcome`, `bot` | Clicks since the start of the UTC month. Always complete |
 | `curt_link_clicks_total` | `domain`, `slug`, `link_id`, `bot` | Same, per link, capped by `METRICS_MAX_LINKS` (default 1,000, most clicked first) |
 | `curt_links_omitted` | | Links left out by the cap |
-| `curt_metrics_sampled` | | 1 if any source row was sampled, so values are estimates |
+| `curt_metrics_sampled` | | 1 if link click counts were sampled, so they are estimates. Sampling of 404s and bare-domain requests does not set it |
 | `curt_links` | `domain` | Links in D1 |
 
-Counters are totals since the month began, so a missed scrape loses nothing within the month, and Prometheus handles the monthly reset. Sampled results can move slightly between scrapes. A fall looks like a reset and overcounts, so alerts and reports should check `curt_metrics_sampled`. Expected volume is far below where sampling should start.
+Counters are totals since the month began, so a missed scrape loses nothing within the month, and Prometheus handles the monthly reset. Sampled results can move slightly between scrapes. A fall looks like a reset and overcounts, so alerts and reports should check `curt_metrics_sampled`. Requests that match no link all share one index, so scanner traffic is sampled even at low volume; in practice a new domain gets thousands of these within days. Those counts are still weighted correctly but are estimates, and they do not set the flag, which would otherwise be on almost permanently. Link clicks are indexed per link and are sampled only at much higher volume.
 
 ## 11. Configuration
 
