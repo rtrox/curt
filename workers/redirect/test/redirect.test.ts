@@ -16,6 +16,7 @@ describe('redirects', () => {
     expect(r.status).toBe(302);
     expect(location(r)).toBe('https://example.com/kv');
     expect(r.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(r.headers.get('X-Robots-Tag')).toBe('noindex');
     expect(t.calls.d1).toBe(0);
   });
 
@@ -43,6 +44,7 @@ describe('redirects', () => {
     expect([a.status, location(a)]).toEqual([302, 'https://example.com/home']);
     expect(location(b)).toBe('https://example.com/s');
     expect(a.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(a.headers.get('X-Robots-Tag')).toBe('noindex');
   });
 
   it('sends plain http to https before looking anything up, and records no click', async () => {
@@ -118,7 +120,9 @@ describe('malformed and reserved paths', () => {
     const t = setup({ VISITOR_MODE: 'hash' });
     const robots = await t.send('https://go.example/robots.txt');
     expect(robots.status).toBe(200);
-    expect(await robots.text()).toBe('User-agent: *\nDisallow: /\n');
+    // Preview fetchers for X, Meta and LinkedIn obey this on the short domain, so nothing may be disallowed.
+    expect(await robots.text()).toBe('User-agent: *\nDisallow:\n');
+    expect(robots.headers.get('Content-Type')).toBe('text/plain; charset=utf-8');
     expect((await t.send('https://go.example/ROBOTS.TXT')).status).toBe(200);
     expect((await t.send('https://go.example/favicon.ico')).status).toBe(204);
     for (const path of ['.well-known', '.well-known/', '.well-known/security.txt', '.WELL-KNOWN/a/b', '%2Ewell-known/x']) {

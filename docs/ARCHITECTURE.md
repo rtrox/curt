@@ -272,6 +272,7 @@ Counters are totals since the month began, so a missed scrape loses nothing with
 - Short domains send plain `http` to `https` with a 301 before any lookup, and every `https` answer carries `Strict-Transport-Security: max-age=31536000`, without `includeSubDomains`, since other subdomains of a short domain are not curt's.
 - Request bodies are capped: 32 KB for link create and edit, 4 KB for tokens, 64 KB for sign-in.
 - A rate-limit rule covers each zone. The free plan allows one per zone, by path and IP address only; paid plans can also cover 404s on short domains, `/auth/*` and `/api/*`.
+- `robots.txt` on short domains allows everything. X, Meta and LinkedIn check it on the short domain before following the redirect, and show no preview card when they are disallowed. Redirects carry `X-Robots-Tag: noindex` instead, so search engines that find a short link do not index it.
 - Error pages never echo the requested slug unescaped.
 - Logs omit cookies, authorization headers, tokens and visitor addresses.
 

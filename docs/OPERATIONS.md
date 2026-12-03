@@ -38,6 +38,17 @@ If a change says it is pending, the old link may keep working until the hourly j
 
 curt limits each member to `LINK_WRITES_PER_DAY` link creates, edits and deletes per UTC day (default 100) and answers 429 after that; admins are not limited. That protects the daily KV writes, not the daily requests. Nothing in this repository limits request rates otherwise. Add a Cloudflare rate-limit rule before sharing links widely: without one, anyone can use up the free plan's daily requests and stop every link. On the free plan that is one rule per zone, per IP address, over 10 seconds, blocking for 10 seconds; it cannot match a host or count 404s. It stops one busy client, not a distributed flood. A short domain and a dashboard in the same zone share that rule. Country or bot rules on a zone also apply to people following links there.
 
+## Link previews
+
+Chat apps and social sites build a link's preview card by following the redirect and reading the destination's own tags. To keep that working on every short domain:
+
+- Leave curt's `robots.txt` as it is. It allows everything, because X, Facebook, Instagram, Messenger and LinkedIn give up on a short domain whose `robots.txt` disallows them.
+- Keep Cloudflare **Bot Fight Mode** off on short-domain zones. WAF rules cannot exempt anything from it, and preview fetchers do not run JavaScript. If you need bot protection, use Super Bot Fight Mode with verified bots allowed.
+- Do not put challenges, Turnstile or tight rate limits in front of short links. iMessage, Signal and WhatsApp fetch previews from people's own devices, so IP-based bot rules catch them too.
+- Create a link before sharing it. A preview of a link that did not exist yet is cached as missing: about 30 minutes on Slack and Discord, until refreshed by hand on Facebook and LinkedIn.
+
+If a preview is wrong or missing, refresh it with Facebook's Sharing Debugger (also run it on `https://<short domain>/robots.txt` after a change; Meta caches that for up to a day), LinkedIn's Post Inspector, or by adding `?v=2` on Discord.
+
 ## Private names
 
 Before pushing, run `scripts/check-private-names.sh` with a file of names kept outside the repository. CI repeats the check, but only after a push is already public.

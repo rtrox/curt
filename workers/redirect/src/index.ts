@@ -41,7 +41,9 @@ function reservedResponse(path: string): Response | null {
   const name = path.startsWith('.well-known/') ? '.well-known' : path;
   if (!isReservedSlug(name)) return null;
   if (name === 'robots.txt') {
-    return new Response('User-agent: *\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+    // Allow everything. X, Meta and LinkedIn read robots.txt on the short domain before following the redirect,
+    // and show no preview card when it disallows them. Short links are not indexed: redirects carry noindex.
+    return new Response('User-agent: *\nDisallow:\n', { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
   }
   if (name === 'favicon.ico') return new Response(null, { status: 204 });
   return errorPage('not_found');

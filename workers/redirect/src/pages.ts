@@ -42,5 +42,5 @@ export function errorPage(page: Page): Response {
 }
 
 export function redirect(location: string): Response {
-  return new Response(null, { status: 302, headers: { Location: location, 'Cache-Control': 'private, no-store' } });
+  return new Response(null, { status: 302, headers: { Location: location, 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex' } });
 }
