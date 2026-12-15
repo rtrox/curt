@@ -37,9 +37,9 @@
     {
       "name": "defaultDomain",
       "type": "textfield",
-      "required": false,
+      "required": true,
       "title": "Default Short Domain",
-      "description": "Used by Quick Shorten and preselected in Shorten URL. Empty means the server's first domain.",
+      "description": "The short domain Quick Shorten uses, and the one preselected in Shorten URL. One of the domains your curt server is set up with.",
       "placeholder": "go.example"
     }
   ],

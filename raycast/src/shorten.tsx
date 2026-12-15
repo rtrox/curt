@@ -3,16 +3,25 @@ import {
   ActionPanel,
   Clipboard,
   Form,
-  getPreferenceValues,
   Icon,
   Keyboard,
+  openExtensionPreferences,
   showHUD,
   showToast,
   Toast,
 } from "@raycast/api";
 import { useCachedPromise, usePromise } from "@raycast/utils";
 import { useEffect, useState } from "react";
-import { checkSlug, createLink, CurtError, dashboardUrl, listDomains, listTags } from "./api";
+import {
+  checkSlug,
+  createLink,
+  CurtError,
+  dashboardUrl,
+  listDomains,
+  listTags,
+  preferredDomain,
+  unknownDomainMessage,
+} from "./api";
 import { asUrl, bare, findUrl } from "./source";
 
 const EXPIRY: { value: string; title: string; seconds?: number }[] = [
@@ -50,7 +59,7 @@ function tagProblem(text: string): string | undefined {
 }
 
 export default function Shorten() {
-  const { defaultDomain } = getPreferenceValues<Preferences>();
+  const defaultDomain = preferredDomain();
   const [destination, setDestination] = useState("");
   const [destinationError, setDestinationError] = useState<string>();
   const [domain, setDomain] = useState<string>();
@@ -80,8 +89,21 @@ export default function Shorten() {
   useEffect(() => {
     const list = domains.data;
     if (!list?.length || (domain && list.includes(domain))) return;
-    const wanted = defaultDomain?.trim().toLowerCase();
-    setDomain(wanted && list.includes(wanted) ? wanted : list[0]);
+    if (defaultDomain && list.includes(defaultDomain)) {
+      setDomain(defaultDomain);
+      return;
+    }
+    setDomain(list[0]);
+    if (defaultDomain) {
+      unknownDomainMessage(defaultDomain).then((message) =>
+        showToast({
+          style: Toast.Style.Failure,
+          title: "Default short domain not found",
+          message,
+          primaryAction: { title: "Open Preferences", onAction: () => openExtensionPreferences() },
+        }),
+      );
+    }
   }, [domains.data]);
 
   // Ask the server whether the slug is free, a moment after typing stops.

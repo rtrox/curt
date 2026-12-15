@@ -28,7 +28,7 @@ Create an API token with the `links` scope on the dashboard's Tokens page. The f
 
 - **Dashboard Address**: such as `https://app.go.example`. Scheme and host only.
 - **API Token**: kept in Raycast's encrypted storage.
-- **Default Short Domain** (optional): used by Quick Shorten and preselected in Shorten URL. Empty means the server's first domain.
+- **Default Short Domain**: such as `go.example`. Quick Shorten uses it, and Shorten URL preselects it. It must be one of the domains your server is set up with; if it isn't, the commands say which ones are.
 
 Change them later in Raycast's settings, under Extensions.
 

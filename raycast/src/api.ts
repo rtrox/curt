@@ -61,6 +61,20 @@ export function serverBase(): string {
   return url.origin;
 }
 
+/** The Default Short Domain preference as a bare host, so "https://go.example/" also works. */
+export function preferredDomain(): string | undefined {
+  const raw = getPreferenceValues<Preferences>().defaultDomain?.trim().toLowerCase() ?? "";
+  const host = raw.replace(/^[a-z][a-z0-9+.-]*:\/\//, "").replace(/[/?#].*$/, "");
+  return host || undefined;
+}
+
+/** Explains a Default Short Domain the server does not have, naming the ones it does. */
+export async function unknownDomainMessage(domain: string): Promise<string> {
+  const known = await listDomains().catch(() => []);
+  const options = known.length ? ` Use one of: ${known.join(", ")}.` : "";
+  return `${domain} is not one of this server's short domains.${options} Change Default Short Domain in the extension's preferences.`;
+}
+
 export function dashboardUrl(path = "/"): string {
   return serverBase() + path;
 }

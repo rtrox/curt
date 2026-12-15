@@ -1,5 +1,13 @@
-import { Clipboard, getPreferenceValues, LaunchProps, showHUD, showToast, Toast } from "@raycast/api";
-import { createLink } from "./api";
+import {
+  Clipboard,
+  getPreferenceValues,
+  LaunchProps,
+  openExtensionPreferences,
+  showHUD,
+  showToast,
+  Toast,
+} from "@raycast/api";
+import { createLink, CurtError, preferredDomain, unknownDomainMessage } from "./api";
 import { asUrl, bare, findUrl } from "./source";
 
 export default async function QuickShorten(props: LaunchProps<{ arguments: Arguments.QuickShorten }>) {
@@ -16,9 +24,9 @@ export default async function QuickShorten(props: LaunchProps<{ arguments: Argum
     return;
   }
 
+  const domain = preferredDomain();
   const toast = await showToast({ style: Toast.Style.Animated, title: "Shortening…" });
   try {
-    const domain = getPreferenceValues<Preferences>().defaultDomain?.trim() || undefined;
     const link = await createLink({ destination, domain });
     const { afterShorten } = getPreferenceValues<Preferences.QuickShorten>();
     if (afterShorten === "paste") {
@@ -32,5 +40,9 @@ export default async function QuickShorten(props: LaunchProps<{ arguments: Argum
     toast.style = Toast.Style.Failure;
     toast.title = "Could not shorten the URL";
     toast.message = e instanceof Error ? e.message : String(e);
+    if (e instanceof CurtError && e.code === "unknown_domain" && domain) {
+      toast.message = await unknownDomainMessage(domain);
+      toast.primaryAction = { title: "Open Preferences", onAction: () => openExtensionPreferences() };
+    }
   }
 }
