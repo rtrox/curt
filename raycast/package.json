@@ -33,14 +33,6 @@
       "required": true,
       "title": "API Token",
       "description": "Create one with the links scope on the dashboard's Tokens page."
-    },
-    {
-      "name": "defaultDomain",
-      "type": "textfield",
-      "required": true,
-      "title": "Default Short Domain",
-      "description": "The short domain Quick Shorten uses, and the one preselected in Shorten URL. One of the domains your curt server is set up with.",
-      "placeholder": "go.example"
     }
   ],
   "commands": [
@@ -55,7 +47,7 @@
       "name": "quick-shorten",
       "title": "Quick Shorten",
       "subtitle": "curt",
-      "description": "Shorten a URL at once with a random slug and copy the short link. Uses the argument, the selected text, the clipboard or the browser's current page.",
+      "description": "Shorten a URL at once with a random slug and copy or paste the short link. Uses the argument, the selected text, the clipboard or the browser's current page.",
       "mode": "no-view",
       "arguments": [
         {
@@ -64,26 +56,6 @@
           "placeholder": "URL",
           "required": false
         }
-      ],
-      "preferences": [
-        {
-          "name": "afterShorten",
-          "type": "dropdown",
-          "required": false,
-          "title": "After Shortening",
-          "description": "What to do with the short link.",
-          "default": "copy",
-          "data": [
-            {
-              "title": "Copy to Clipboard",
-              "value": "copy"
-            },
-            {
-              "title": "Paste into Frontmost App",
-              "value": "paste"
-            }
-          ]
-        }
       ]
     },
     {
@@ -91,6 +63,13 @@
       "title": "Search Links",
       "subtitle": "curt",
       "description": "Find your short links, copy them, open them or delete them.",
+      "mode": "view"
+    },
+    {
+      "name": "settings",
+      "title": "Settings",
+      "subtitle": "curt",
+      "description": "Choose the default short domain and whether Quick Shorten copies or pastes the short link.",
       "mode": "view"
     }
   ],

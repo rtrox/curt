@@ -4,9 +4,10 @@ Shorten URLs and find your links from Raycast, on macOS.
 
 | Command | What it does |
 |---|---|
-| **Quick Shorten** | Shortens a URL at once with a random slug and copies the short link (or pastes it, if you choose that in the command's preferences). The URL comes from the argument, else the selected text, the clipboard, or the browser's current page. |
+| **Quick Shorten** | Shortens a URL at once with a random slug and copies the short link (or pastes it, if you choose that in Settings). The URL comes from the argument, else the selected text, the clipboard, or the browser's current page. |
 | **Shorten URL** | A form with the same URL filled in, plus domain, custom slug, tags and expiry. Checks the slug as you type. Copies the short link. |
 | **Search Links** | Search your links by slug, destination or tag. Copy, paste, open, open in the dashboard, or delete. |
+| **Settings** | Pick the default short domain from your server's list, and whether Quick Shorten copies or pastes. |
 
 Assign Quick Shorten a hotkey in Raycast's settings to shorten whatever you have selected or copied in one keystroke.
 
@@ -28,9 +29,15 @@ Create an API token with the `links` scope on the dashboard's Tokens page. The f
 
 - **Dashboard Address**: such as `https://app.go.example`. Scheme and host only.
 - **API Token**: kept in Raycast's encrypted storage.
-- **Default Short Domain**: such as `go.example`. Quick Shorten uses it, and Shorten URL preselects it. It must be one of the domains your server is set up with; if it isn't, the commands say which ones are.
 
 Change them later in Raycast's settings, under Extensions.
+
+The rest is optional, in the **Settings** command:
+
+- **Default Short Domain**: chosen from the domains your server has. Quick Shorten uses it, and Shorten URL preselects it. Until you choose one, the server's first domain is used. If the server later drops it, the commands say so and offer to open Settings.
+- **Quick Shorten Result**: copy the short link, or paste it into the app you were in.
+
+These are kept in the extension's local storage on this Mac, not in Raycast's settings, because an extension cannot change its own Raycast settings.
 
 ## Notes
 

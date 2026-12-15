@@ -1,27 +1,8 @@
-import {
-  Action,
-  ActionPanel,
-  Clipboard,
-  Form,
-  Icon,
-  Keyboard,
-  openExtensionPreferences,
-  showHUD,
-  showToast,
-  Toast,
-} from "@raycast/api";
+import { Action, ActionPanel, Clipboard, Form, Icon, Keyboard, showHUD, showToast, Toast } from "@raycast/api";
 import { useCachedPromise, usePromise } from "@raycast/utils";
 import { useEffect, useState } from "react";
-import {
-  checkSlug,
-  createLink,
-  CurtError,
-  dashboardUrl,
-  listDomains,
-  listTags,
-  preferredDomain,
-  unknownDomainMessage,
-} from "./api";
+import { checkSlug, createLink, CurtError, dashboardUrl, listDomains, listTags } from "./api";
+import { loadSettings, openSettings, unknownDomainMessage } from "./prefs";
 import { asUrl, bare, findUrl } from "./source";
 
 const EXPIRY: { value: string; title: string; seconds?: number }[] = [
@@ -59,7 +40,6 @@ function tagProblem(text: string): string | undefined {
 }
 
 export default function Shorten() {
-  const defaultDomain = preferredDomain();
   const [destination, setDestination] = useState("");
   const [destinationError, setDestinationError] = useState<string>();
   const [domain, setDomain] = useState<string>();
@@ -77,6 +57,7 @@ export default function Shorten() {
       showToast({ style: Toast.Style.Failure, title: "Could not load domains", message: e.message });
     },
   });
+  const settings = usePromise(loadSettings);
   const knownTags = useCachedPromise(listTags, [], { onError: () => undefined });
   // Not cached: an old clipboard URL must not reappear.
   const prefill = usePromise(findUrl);
@@ -85,10 +66,11 @@ export default function Shorten() {
     if (prefill.data && !destination) setDestination(prefill.data);
   }, [prefill.data]);
 
-  // The domain list arrives after the first render; pick the preferred one once it does.
+  // The domain list and settings arrive after the first render; pick the preferred domain once both have.
   useEffect(() => {
     const list = domains.data;
-    if (!list?.length || (domain && list.includes(domain))) return;
+    if (!list?.length || !settings.data || (domain && list.includes(domain))) return;
+    const defaultDomain = settings.data.defaultDomain;
     if (defaultDomain && list.includes(defaultDomain)) {
       setDomain(defaultDomain);
       return;
@@ -100,11 +82,11 @@ export default function Shorten() {
           style: Toast.Style.Failure,
           title: "Default short domain not found",
           message,
-          primaryAction: { title: "Open Preferences", onAction: () => openExtensionPreferences() },
+          primaryAction: { title: "Open Settings", onAction: () => openSettings() },
         }),
       );
     }
-  }, [domains.data]);
+  }, [domains.data, settings.data]);
 
   // Ask the server whether the slug is free, a moment after typing stops.
   useEffect(() => {
@@ -193,10 +175,11 @@ export default function Shorten() {
 
   return (
     <Form
-      isLoading={submitting || domains.isLoading || prefill.isLoading}
+      isLoading={submitting || domains.isLoading || settings.isLoading || prefill.isLoading}
       actions={
         <ActionPanel>
           <Action.SubmitForm title="Shorten and Copy" icon={Icon.Link} onSubmit={submit} />
+          <Action title="Open Settings" icon={Icon.Gear} onAction={() => openSettings()} />
           {dashboard && (
             <Action.OpenInBrowser title="Open Dashboard" url={dashboard} shortcut={Keyboard.Shortcut.Common.Open} />
           )}
