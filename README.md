@@ -4,7 +4,7 @@ A private, multi-domain URL shortener for your own Cloudflare account. Redirects
 
 - Fast redirects that don't depend on your own servers
 - Several short domains, custom or random slugs, tags, expiry, QR codes
-- Dashboard in light and dark, JSON API, and a `curt` command
+- Dashboard in light and dark, JSON API, a `curt` command and a Raycast extension
 - Prometheus `/metrics` and a Grafana dashboard
 - Free up to 100,000 requests a day, then $5 a month for up to about 10 million redirects
 
@@ -18,6 +18,7 @@ A private, multi-domain URL shortener for your own Cloudflare account. Redirects
 | `workers/admin` | Dashboard, API, sign-in, `/metrics`, hourly maintenance |
 | `web` | The dashboard |
 | `cli` | The `curt` command |
+| `raycast` | A Raycast extension for macOS |
 | `grafana` | Dashboard, alert and scrape examples |
 
 More in [the architecture](docs/ARCHITECTURE.md) and [the requirements](docs/PRD.md).
@@ -110,6 +111,7 @@ Let one tool own each resource. If OpenTofu manages custom domains, leave them o
 ## Use
 
 - [Command line](cli/README.md)
+- [Raycast](raycast/README.md): shorten what you have selected or copied with one hotkey
 - [Grafana and Prometheus](grafana/README.md)
 - [Operations](docs/OPERATIONS.md): access, backups, key rotation, limits
 

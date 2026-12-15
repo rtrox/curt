@@ -1,0 +1,116 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "curt",
+  "title": "Curt",
+  "description": "Shorten URLs and find your links on a curt server.",
+  "icon": "icon.png",
+  "author": "rtrox",
+  "license": "MIT",
+  "platforms": [
+    "macOS"
+  ],
+  "categories": [
+    "Productivity",
+    "Web"
+  ],
+  "keywords": [
+    "shorten",
+    "short link",
+    "url shortener"
+  ],
+  "preferences": [
+    {
+      "name": "server",
+      "type": "textfield",
+      "required": true,
+      "title": "Dashboard Address",
+      "description": "Your curt dashboard, such as https://app.go.example. Only the scheme and host.",
+      "placeholder": "https://app.go.example"
+    },
+    {
+      "name": "token",
+      "type": "password",
+      "required": true,
+      "title": "API Token",
+      "description": "Create one with the links scope on the dashboard's Tokens page."
+    },
+    {
+      "name": "defaultDomain",
+      "type": "textfield",
+      "required": false,
+      "title": "Default Short Domain",
+      "description": "Used by Quick Shorten and preselected in Shorten URL. Empty means the server's first domain.",
+      "placeholder": "go.example"
+    }
+  ],
+  "commands": [
+    {
+      "name": "shorten",
+      "title": "Shorten URL",
+      "subtitle": "curt",
+      "description": "Shorten a URL with a choice of domain, slug, tags and expiry. Fills in the selected text, the clipboard or the browser's current page.",
+      "mode": "view"
+    },
+    {
+      "name": "quick-shorten",
+      "title": "Quick Shorten",
+      "subtitle": "curt",
+      "description": "Shorten a URL at once with a random slug and copy the short link. Uses the argument, the selected text, the clipboard or the browser's current page.",
+      "mode": "no-view",
+      "arguments": [
+        {
+          "name": "url",
+          "type": "text",
+          "placeholder": "URL",
+          "required": false
+        }
+      ],
+      "preferences": [
+        {
+          "name": "afterShorten",
+          "type": "dropdown",
+          "required": false,
+          "title": "After Shortening",
+          "description": "What to do with the short link.",
+          "default": "copy",
+          "data": [
+            {
+              "title": "Copy to Clipboard",
+              "value": "copy"
+            },
+            {
+              "title": "Paste into Frontmost App",
+              "value": "paste"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "links",
+      "title": "Search Links",
+      "subtitle": "curt",
+      "description": "Find your short links, copy them, open them or delete them.",
+      "mode": "view"
+    }
+  ],
+  "dependencies": {
+    "@raycast/api": "^2.17.1",
+    "@raycast/utils": "^2.3.3"
+  },
+  "devDependencies": {
+    "@raycast/eslint-config": "^2.2.0",
+    "@types/node": "26.6.5",
+    "@types/react": "19.3.0",
+    "eslint": "^10.17.0",
+    "prettier": "^3.6.0",
+    "typescript": "5.9.3"
+  },
+  "scripts": {
+    "build": "ray build",
+    "dev": "ray develop",
+    "lint": "ray lint",
+    "fix-lint": "ray lint --fix",
+    "typecheck": "tsc --noEmit"
+  }
+}
