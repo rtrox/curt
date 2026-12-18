@@ -1,5 +1,6 @@
 import { CLICK_BLOBS, CLICK_DATASET, type Outcome } from '@curt/shared';
 import { shortHosts } from '../lib/config.ts';
+import { lastBackup } from '../jobs/backup.ts';
 import type { Env } from '../types.ts';
 import { queryAnalytics, sqlTime, toNumber, toText } from './analytics.ts';
 import { cached } from './cache.ts';
@@ -11,6 +12,8 @@ const METRICS_TTL = 60;
 /** Counting links reads every index row. At one scrape every two minutes, 10,000 links would
  *  pass D1's free daily row reads, so this gauge is refreshed less often than the counters. */
 const LINK_COUNT_TTL = 900;
+/** Two bucket reads per refresh. Backups are daily, so a quarter of an hour late is fine. */
+const BACKUP_TTL = 900;
 
 export function maxLinks(raw: string): number {
   return /^\d{1,9}$/.test(raw) ? Math.min(Number(raw), 10_000) : 1_000;
@@ -47,6 +50,17 @@ async function linkCounts(env: Env): Promise<Record<string, number>> {
   return JSON.parse(json) as Record<string, number>;
 }
 
+/** Unix seconds of the newest copy in the last three days, 0 if none, or null when backups are off. */
+async function backupTime(env: Env, now: Date): Promise<number | null> {
+  const bucket = env.BACKUPS;
+  if (!bucket) return null;
+  const seconds = await cached(env, ['last-backup'], BACKUP_TTL, async () => {
+    const at = await lastBackup(bucket, now);
+    return String(at ? Math.floor(at.getTime() / 1000) : 0);
+  });
+  return Number(seconds);
+}
+
 export async function renderMetrics(env: Env, now: Date): Promise<string> {
   const since = sqlTime(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)));
   const cap = maxLinks(env.METRICS_MAX_LINKS);
@@ -59,10 +73,11 @@ export async function renderMetrics(env: Env, now: Date): Promise<string> {
     + ` FROM ${CLICK_DATASET} WHERE timestamp >= ${since} AND ${B.outcome} = 'ok'`
     + ` GROUP BY link_id, domain, slug ORDER BY clicks DESC LIMIT ${cap}`;
 
-  const [totalRows, linkRows, counts] = await Promise.all([
+  const [totalRows, linkRows, counts, backedUp] = await Promise.all([
     queryAnalytics(env, totalsSql),
     cap > 0 ? queryAnalytics(env, linksSql) : [],
     linkCounts(env),
+    backupTime(env, now),
   ]);
 
   const hosts = shortHosts(env);
@@ -102,6 +117,9 @@ export async function renderMetrics(env: Env, now: Date): Promise<string> {
     family('curt_metrics_sampled', 'gauge', '1 if link click counts were sampled, so they are estimates. Other outcomes may be sampled without setting this.', [{ labels: {}, value: sampled ? 1 : 0 }]),
     family('curt_links', 'gauge', 'Links stored, refreshed at most every 15 minutes.',
       Object.entries(counts).map(([domain, value]) => ({ labels: { domain }, value }))),
+    backedUp === null ? '' : family('curt_backup_last_success_timestamp_seconds', 'gauge',
+      'When the newest copy of D1 in the backup bucket was written, or 0 if there is none from the last three days. Refreshed at most every 15 minutes.',
+      [{ labels: {}, value: backedUp }]),
   ].join('');
 }
 

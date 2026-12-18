@@ -8,6 +8,8 @@ export default defineConfig({
       miniflare: {
         compatibilityDate: '2026-08-01',
         kvNamespaces: ['LINKS'],
+        // Not bound as BACKUPS, so backups stay off unless a test turns them on.
+        r2Buckets: ['TEST_R2'],
         d1Databases: ['DB'],
         bindings: {
           DOMAINS: '[{"host":"go.example","root":"https://example.com"},{"host":"s.example","root":"https://example.com"}]',

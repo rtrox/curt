@@ -228,3 +228,21 @@ describe('metrics access', () => {
     spy.mockRestore();
   });
 });
+
+describe('backup gauge', () => {
+  const bucket = (base as Env & { TEST_R2: R2Bucket }).TEST_R2;
+  afterEach(async () => { await bucket.delete('d1/2026-11-24.sql'); });
+
+  it('is left out when backups are off', async () => {
+    mockAe([], []);
+    expect(await (await get(env)).text()).not.toContain('curt_backup');
+  });
+
+  it('gives the time of the newest copy, or 0 when there is none', async () => {
+    mockAe([], []);
+    expect(await (await get(freshEnv({ BACKUPS: bucket }))).text()).toContain('\ncurt_backup_last_success_timestamp_seconds 0\n');
+    await bucket.put('d1/2026-11-24.sql', 'dump');
+    const uploaded = Math.floor((await bucket.head('d1/2026-11-24.sql'))!.uploaded.getTime() / 1000);
+    expect(await (await get(freshEnv({ BACKUPS: bucket }))).text()).toContain(`\ncurt_backup_last_success_timestamp_seconds ${uploaded}\n`);
+  });
+});

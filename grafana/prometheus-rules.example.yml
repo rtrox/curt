@@ -22,3 +22,14 @@ groups:
           severity: info
         annotations:
           summary: curt link click counts are estimates, because Analytics Engine sampled them.
+      # Only with backups on. One copy a day, retried hourly, so two days without one means it keeps failing.
+      - alert: CurtBackupStale
+        expr: time() - max(curt_backup_last_success_timestamp_seconds) > 2 * 86400
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: curt has made no copy of D1 in two days.
+          description: >-
+            Look for "maintenance step failed: backup" in the admin Worker's logs. Usual causes are an
+            expired or revoked D1_EXPORT_TOKEN and a deleted bucket.

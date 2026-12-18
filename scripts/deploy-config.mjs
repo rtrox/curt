@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 const root = path.resolve(import.meta.dirname, '..');
 const REDIRECT = ['DOMAINS', 'VISITOR_MODE'];
 const ADMIN = ['DOMAINS', 'ADMIN_HOST', 'SITE_NAME', 'ACCENT', 'OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_AUTHORIZATION_ENDPOINT',
-  'OIDC_TOKEN_ENDPOINT', 'OIDC_EXCHANGE', 'OIDC_JWKS', 'ALLOWED_GROUP', 'ADMIN_GROUP', 'ADMIN_SUBJECTS', 'METRICS_MAX_LINKS', 'LINK_WRITES_PER_DAY', 'ACCOUNT_ID'];
+  'OIDC_TOKEN_ENDPOINT', 'OIDC_EXCHANGE', 'OIDC_JWKS', 'ALLOWED_GROUP', 'ADMIN_GROUP', 'ADMIN_SUBJECTS', 'METRICS_MAX_LINKS', 'LINK_WRITES_PER_DAY', 'BACKUP_HOUR_UTC', 'ACCOUNT_ID'];
 const REQUIRED = ['ACCOUNT_ID', 'D1_ID', 'KV_ID', 'DOMAINS', 'ADMIN_HOST', 'OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_AUTHORIZATION_ENDPOINT', 'OIDC_TOKEN_ENDPOINT', 'OIDC_EXCHANGE'];
 const HOST = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
@@ -27,6 +27,8 @@ export function problems(env) {
   if (!/^[0-9a-f-]{36}$/.test(env.D1_ID)) bad('D1_ID should be a UUID');
   if (!/^[0-9a-f]{32}$/.test(env.KV_ID)) bad('KV_ID should be 32 hexadecimal characters');
   if (env.LINK_WRITES_PER_DAY !== undefined && !/^\d+$/.test(env.LINK_WRITES_PER_DAY)) bad('LINK_WRITES_PER_DAY should be a whole number; 0 means no limit');
+  if (env.BACKUP_BUCKET && !/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(env.BACKUP_BUCKET)) bad('BACKUP_BUCKET is not an R2 bucket name');
+  if (env.BACKUP_HOUR_UTC !== undefined && !/^(1?\d|2[0-3])$/.test(env.BACKUP_HOUR_UTC)) bad('BACKUP_HOUR_UTC should be an hour from 0 to 23');
 
   let hosts = [];
   try {
@@ -61,12 +63,17 @@ export function problems(env) {
   return out;
 }
 
-export function build(example, env, names) {
+/** `backups` is for the admin Worker: with BACKUP_BUCKET set, it binds the bucket and passes the database ID. */
+export function build(example, env, names, backups = false) {
   const config = JSON.parse(stripComments(example));
   config.account_id = env.ACCOUNT_ID;
   config.kv_namespaces[0].id = env.KV_ID;
   config.d1_databases[0].database_id = env.D1_ID;
   for (const name of names) if (env[name] !== undefined) config.vars[name] = env[name];
+  if (backups && env.BACKUP_BUCKET) {
+    config.r2_buckets = [{ binding: 'BACKUPS', bucket_name: env.BACKUP_BUCKET }];
+    config.vars.D1_ID = env.D1_ID;
+  }
   const text = JSON.stringify(config, null, 2);
   if (text.includes('REPLACE_')) throw new Error('A placeholder is left in the configuration');
   return text;
@@ -78,9 +85,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     console.error(`Not ready to deploy:\n${found.map((p) => `  - ${p}`).join('\n')}`);
     process.exit(1);
   }
-  for (const [name, vars] of [['redirect', REDIRECT], ['admin', ADMIN]]) {
+  for (const [name, vars, backups] of [['redirect', REDIRECT, false], ['admin', ADMIN, true]]) {
     const dir = path.join(root, 'workers', name);
-    fs.writeFileSync(path.join(dir, 'wrangler.deploy.local.jsonc'), `${build(fs.readFileSync(path.join(dir, 'wrangler.jsonc'), 'utf8'), process.env, vars)}\n`);
+    fs.writeFileSync(path.join(dir, 'wrangler.deploy.local.jsonc'), `${build(fs.readFileSync(path.join(dir, 'wrangler.jsonc'), 'utf8'), process.env, vars, backups)}\n`);
   }
   console.log('Wrote workers/*/wrangler.deploy.local.jsonc');
 }

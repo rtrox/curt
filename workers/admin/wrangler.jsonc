@@ -28,5 +28,5 @@
     "LINK_WRITES_PER_DAY": "100",
     "ACCOUNT_ID": "REPLACE_ACCOUNT_ID"
   }
-  // Secrets: COOKIE_KEY, AE_TOKEN, and optionally OIDC_CLIENT_SECRET
+  // Secrets: COOKIE_KEY, AE_TOKEN, and optionally OIDC_CLIENT_SECRET and D1_EXPORT_TOKEN (for backups)
 }

@@ -26,6 +26,14 @@ export interface Env {
   AE_TOKEN: string;
   /** Optional, for local development only: sends stats queries to a stub instead of Cloudflare. */
   AE_SQL_URL?: string;
+  /** Optional R2 bucket for nightly copies of D1. Backups are off without it. */
+  BACKUPS?: R2Bucket;
+  /** The D1 database's ID, for the export API. Needed with BACKUPS. */
+  D1_ID?: string;
+  /** Secret: an API token with D1 Edit on the account, for the export API. Needed with BACKUPS. */
+  D1_EXPORT_TOKEN?: string;
+  /** UTC hour from which the day's copy is made, 0 to 23. Default 3. */
+  BACKUP_HOUR_UTC?: string;
 }
 
 /** Set by auth/middleware.ts. */

@@ -11,7 +11,87 @@ Admin status is read from the provider at sign-in. Until the next sign-in or a c
 
 ## Backup and restore
 
-`curt export -o links.json` saves every link you may see; an admin's export has everyone's. Run it on a schedule from a machine you control, with an admin's API token. Never store exports in public CI artifacts.
+There are three ways back, from most to least complete:
+
+| | Covers | Keeps owners, IDs, tags, audit |
+|---|---|---|
+| D1 Time Travel | Any minute in the last 7 days (30 on paid plans). Built in | Yes |
+| Nightly copies in R2 | As far back as the bucket keeps them. Set up below | Yes |
+| `curt export` | Whatever you run it for | No |
+
+Click history lives in Analytics Engine and Prometheus, and none of these restore it.
+
+### Setting up nightly copies
+
+The admin Worker copies D1 to an R2 bucket once a day, using D1's export API. R2's free tier covers this, but Cloudflare asks for a payment method before R2 can be turned on.
+
+1. Create a bucket, and a rule that deletes copies after 30 days:
+
+   ```bash
+   npx wrangler r2 bucket create curt-backups
+   ```
+
+   ```bash
+   npx wrangler r2 bucket lifecycle add curt-backups expire-copies d1/ --expire-days 30
+   ```
+
+2. Create an API token with **Account › D1 › Edit** for this account and nothing else. D1 has no read-only export, and this permission covers every D1 database on the account, so it is best on an account that holds only curt. Set it in `workers/admin`:
+
+   ```bash
+   npx wrangler secret put D1_EXPORT_TOKEN -c wrangler.deploy.local.jsonc
+   ```
+
+3. Add `BACKUP_BUCKET='curt-backups'` to your variables file, and optionally `BACKUP_HOUR_UTC`: D1 pauses for a second or two during the export, so pick a quiet hour for your users. Rerun `scripts/deploy-config.mjs` and deploy the admin Worker.
+
+The first copy appears from that hour on, as `d1/<YYYY-MM-DD>.sql`. `/metrics` then reports `curt_backup_last_success_timestamp_seconds`, and `grafana/prometheus-rules.example.yml` has an alert for two days without a copy. Failures are logged as `maintenance step failed: backup` and tried again the next hour.
+
+### Restoring
+
+Restore into a new database, so the current one stays until you have checked the result. Everything below runs in `workers/admin`.
+
+1. Get the data back, either from a nightly copy:
+
+   ```bash
+   npx wrangler r2 object get curt-backups/d1/2026-12-17.sql --remote --file curt.sql
+   ```
+
+   ```bash
+   npx wrangler d1 create curt-restored
+   ```
+
+   ```bash
+   npx wrangler d1 execute curt-restored --remote --file curt.sql
+   ```
+
+   Or, within the Time Travel window, by restoring `curt` in place to a time before the problem with `npx wrangler d1 time-travel restore curt --timestamp <unix seconds>`. That replaces the current data, so note the bookmark it prints in case you need to undo it.
+
+2. For a new database, set `D1_ID` in your variables file to its ID and rerun `scripts/deploy-config.mjs`. From here on, commands name the database by its binding, `DB`, so they reach the restored one. Check that nothing is pending, then deploy both Workers:
+
+   ```bash
+   npx wrangler d1 migrations list DB --remote -c wrangler.deploy.local.jsonc
+   ```
+
+3. Bring KV in line. Redirects read KV first, so until this runs, links still go where they went before the restore, including links the restored database does not have:
+
+   ```bash
+   npx wrangler kv key list --namespace-id <KV_ID> --prefix l: --remote > keys.json
+   ```
+
+   ```bash
+   node ../../scripts/resync-kv.mjs keys.json > resync.sql
+   ```
+
+   ```bash
+   npx wrangler d1 execute DB --remote -c wrangler.deploy.local.jsonc --file resync.sql
+   ```
+
+   The hourly job then rewrites every link in KV from D1 and deletes keys the database does not know, 40 a run. That is about a day per 1,000 links, which is also the free plan's daily KV write limit.
+
+4. Delete `curt.sql`, `keys.json` and `resync.sql`: they hold every link, and the copy holds every user's email address.
+
+### Exporting links
+
+`curt export -o links.json` saves every link you may see; an admin's export has everyone's. It needs no Cloudflare access, only an API token, so it also works as a copy kept outside Cloudflare. Never store exports in public CI artifacts.
 
 `curt import links.json` shows what a restore would create; `--apply` does it. Restored links belong to whoever runs it. Owners, IDs and click history are not restored.
 
@@ -22,6 +102,7 @@ Admin status is read from the provider at sign-in. Until the next sign-in or a c
 | Provider signing key (`browser` mode) | Run `pin-jwks.mjs`, update `OIDC_JWKS`, deploy | Sign-in fails between rotation and deploy. Sessions and tokens keep working |
 | `COOKIE_KEY` | Set a new secret | Sign-ins in progress must restart. Sessions keep working |
 | `AE_TOKEN` | Create a new token, set it, delete the old one | Stats unavailable if it is wrong |
+| `D1_EXPORT_TOKEN` | Create a new token, set it, delete the old one | That day's copy fails if it is wrong, and is retried hourly |
 | API token | Create, swap, revoke in the dashboard | |
 
 ## If KV and D1 disagree

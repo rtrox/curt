@@ -108,7 +108,7 @@ Sized for: a few signed-in users, 10,000 links, 10,000 clicks/day.
 | Scale | Same design from 10k to millions of clicks/day; upgrading plan is the only change |
 | Security | No secrets in the repo, hashed tokens, a daily limit on each member's link changes, a rate-limit rule on each zone, request size limits, Origin checks, audit record for link changes, https and HSTS on every host |
 | Delivery | GitHub Actions for tests and releases; Workers deployed from the owner's machine, because Cloudflare deploy tokens cannot be limited to one Worker; CLI binaries on releases and a CLI image on GHCR |
-| Recovery | Scheduled export of links, with a tested restore |
+| Recovery | Optional nightly copy of D1 to R2 with a tested KV resync after restore; D1 Time Travel; link export from the CLI |
 
 No Kubernetes component is planned. The Kubernetes requirement applied to a self-hosted app, and this design has none.
 

@@ -95,6 +95,8 @@ Let one tool own each resource. If OpenTofu manages custom domains, leave them o
 | `METRICS_MAX_LINKS` | admin | Per-link series in `/metrics` |
 | `LINK_WRITES_PER_DAY` | admin | Link creates, edits and deletes each member may make per UTC day. Default 100; `0` turns the limit off. Admins are not limited. On the free plan, keep members × this value well under 1,000, the account's daily KV writes |
 | `ACCOUNT_ID` | admin | Your Cloudflare account ID |
+| `BACKUP_BUCKET` | admin | Optional R2 bucket for nightly copies of D1. See [backups](docs/OPERATIONS.md#backup-and-restore) |
+| `BACKUP_HOUR_UTC` | admin | UTC hour from which the day's copy is made. Default 3; pick a quiet hour for your users |
 
 ### Private or public provider?
 

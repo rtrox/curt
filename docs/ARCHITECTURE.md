@@ -208,9 +208,12 @@ Members see and change only links they own. Ownership is enforced in the query, 
 
 One cron trigger, because the free plan allows five per account and 10 ms CPU each.
 
-1. Finish pending KV writes and deletes, up to 40.
-2. Make sure today's and tomorrow's salts exist.
-3. Delete expired sessions.
+1. Make sure today's and tomorrow's salts exist.
+2. Delete expired sessions and sign-in nonces.
+3. With `BACKUP_BUCKET` set, from `BACKUP_HOUR_UTC` on, copy D1 to R2 unless today's copy exists. See below.
+4. Finish pending KV writes and deletes, up to 40, or 26 in a run that tried a copy, so both fit in 50 subrequests.
+
+Backups use D1's export API rather than reading tables, because turning thousands of rows into a file would take far more than 10 ms of CPU. The Worker starts an export, polls it every two seconds up to ten times, and streams the SQL dump from its signed URL into `d1/<YYYY-MM-DD>.sql`. D1 answers no queries while the export runs, a second or two for a small database; redirects served from KV are not affected. A lifecycle rule on the bucket removes old copies, so the Worker never deletes. A failed copy is tried again the next hour.
 
 The job does no click counting. It exists only for repair and housekeeping.
 
@@ -232,6 +235,7 @@ The job does no click counting. It exists only for repair and housekeeping.
 | `curt_links_omitted` | | Links left out by the cap |
 | `curt_metrics_sampled` | | 1 if link click counts were sampled, so they are estimates. Sampling of 404s and bare-domain requests does not set it |
 | `curt_links` | `domain` | Links in D1 |
+| `curt_backup_last_success_timestamp_seconds` | | When the newest copy in the backup bucket was written; 0 if none in three days. Only with backups on |
 
 Counters are totals since the month began, so a missed scrape loses nothing within the month, and Prometheus handles the monthly reset. Sampled results can move slightly between scrapes. A fall looks like a reset and overcounts, so alerts and reports should check `curt_metrics_sampled`. Requests that match no link all share one index, so scanner traffic is sampled even at low volume; in practice a new domain gets thousands of these within days. Those counts are still weighted correctly but are estimates, and they do not set the flag, which would otherwise be on almost permanently. Link clicks are indexed per link and are sampled only at much higher volume.
 
@@ -247,7 +251,9 @@ Counters are totals since the month began, so a missed scrape loses nothing with
 | `VISITOR_MODE` | redirect | `off`, `hash`, `full` |
 | `METRICS_MAX_LINKS` | admin | `1000` |
 | `LINK_WRITES_PER_DAY` | admin | `100`; `0` means no limit |
+| `BACKUP_BUCKET`, `BACKUP_HOUR_UTC` | admin | `curt-backups`, `3`. Optional |
 | `COOKIE_KEY`, `AE_TOKEN` | admin secrets | |
+| `D1_EXPORT_TOKEN` | admin secret | Only with `BACKUP_BUCKET` |
 
 ## 12. Deployment
 
@@ -274,6 +280,7 @@ Counters are totals since the month began, so a missed scrape loses nothing with
 - Short domains send plain `http` to `https` with a 301 before any lookup, and every `https` answer carries `Strict-Transport-Security: max-age=31536000`, without `includeSubDomains`, since other subdomains of a short domain are not curt's.
 - Request bodies are capped: 32 KB for link create and edit, 4 KB for tokens, 64 KB for sign-in.
 - A rate-limit rule covers each zone. The free plan allows one per zone, by path and IP address only; paid plans can also cover 404s on short domains, `/auth/*` and `/api/*`.
+- `D1_EXPORT_TOKEN` needs D1 Edit, which Cloudflare grants per account, not per database: it can change or delete every D1 database on the account. The admin Worker can already change curt's own database through its binding, so the token adds only the account's other databases. Use an account that holds nothing else, or accept that. The token is sent only to the Cloudflare API, never through a redirect, and the signed download URL gets no token.
 - `robots.txt` on short domains allows everything. X, Meta and LinkedIn check it on the short domain before following the redirect, and show no preview card when they are disallowed. Redirects carry `X-Robots-Tag: noindex` instead, so search engines that find a short link do not index it.
 - Error pages never echo the requested slug unescaped.
 - Logs omit cookies, authorization headers, tokens and visitor addresses.

@@ -25,6 +25,8 @@ for (const [name, change, expected] of [
   ['no group setting', { ALLOWED_GROUP: undefined }, /ALLOWED_GROUP/],
   ['no admins', { ADMIN_GROUP: '' }, /nobody will be an admin/],
   ['a write limit that is not a number', { LINK_WRITES_PER_DAY: 'lots' }, /LINK_WRITES_PER_DAY/],
+  ['a bucket name with capitals', { BACKUP_BUCKET: 'Curt-Backups' }, /BACKUP_BUCKET/],
+  ['an hour past 23', { BACKUP_HOUR_UTC: '24' }, /BACKUP_HOUR_UTC/],
 ]) test(`refuses ${name}`, () => assert.match(problems({ ...good, ...change }).join('\n'), expected));
 test('server exchange needs no keys', () => assert.deepEqual(problems({ ...good, OIDC_EXCHANGE: 'server', OIDC_JWKS: undefined }), []));
 test('never repeats key material', () => assert.doesNotMatch(problems({ ...good, OIDC_JWKS: '{"keys":[{"d":"hunter2"}]}' }).join(), /hunter2/));
@@ -36,4 +38,17 @@ for (const name of ['redirect', 'admin']) test(`fills in the ${name} example`, (
   assert.equal(c.vars.DOMAINS, good.DOMAINS);
   assert.equal(c.send_metrics, false);
   assert.equal(c.observability.logs.invocation_logs, false);
+});
+test('binds the backup bucket only for the admin Worker, and only when one is named', () => {
+  const example = fs.readFileSync(new URL('../workers/admin/wrangler.jsonc', import.meta.url), 'utf8');
+  const withBucket = { ...good, BACKUP_BUCKET: 'curt-backups', BACKUP_HOUR_UTC: '10' };
+  assert.deepEqual(problems(withBucket), []);
+  const c = JSON.parse(build(example, withBucket, ['ACCOUNT_ID', 'BACKUP_HOUR_UTC'], true));
+  assert.deepEqual(c.r2_buckets, [{ binding: 'BACKUPS', bucket_name: 'curt-backups' }]);
+  assert.equal(c.vars.D1_ID, good.D1_ID);
+  assert.equal(c.vars.BACKUP_HOUR_UTC, '10');
+  assert.equal(JSON.parse(build(example, withBucket, ['ACCOUNT_ID'], false)).r2_buckets, undefined);
+  const off = JSON.parse(build(example, good, ['ACCOUNT_ID'], true));
+  assert.equal(off.r2_buckets, undefined);
+  assert.equal(off.vars.D1_ID, undefined);
 });
