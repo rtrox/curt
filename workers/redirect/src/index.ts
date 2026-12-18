@@ -1,7 +1,8 @@
 import { isReservedSlug, isValidCustomSlug, normalizeSlug, parseDomains } from '@curt/shared';
 import type { DomainConfig, Outcome } from '@curt/shared';
 import { recordClick } from './click.ts';
-import { errorPage, redirect } from './pages.ts';
+import { errorPage, previewPage, redirect } from './pages.ts';
+import { withQuery } from './query.ts';
 import { findLink } from './resolve.ts';
 
 export interface Env {
@@ -49,7 +50,13 @@ function reservedResponse(path: string): Response | null {
   return errorPage('not_found');
 }
 
-async function resolveSlug(env: Env, domain: string, path: string | null): Promise<Decision | Response> {
+/** `answer` turns a working link's destination into the response: a redirect, or a preview page. */
+async function resolveSlug(
+  env: Env,
+  domain: string,
+  path: string | null,
+  answer: (destination: string) => Response,
+): Promise<Decision | Response> {
   // No stored slug can fail this check, so oversized or malformed paths never cost a KV or D1 read.
   if (path === null || !isValidCustomSlug(path)) {
     return { response: errorPage('not_found'), outcome: 'not_found', linkId: null, slug: '' };
@@ -65,14 +72,21 @@ async function resolveSlug(env: Env, domain: string, path: string | null): Promi
   if (link.expiresAt !== null && link.expiresAt * 1000 <= Date.now()) {
     return { ...found, response: errorPage('expired'), outcome: 'expired' };
   }
-  return { ...found, response: redirect(link.destination), outcome: 'ok' };
+  return { ...found, response: answer(link.destination), outcome: 'ok' };
 }
 
-async function decide(env: Env, domain: DomainConfig, pathname: string): Promise<Decision | Response> {
-  if (pathname === '/') return { response: redirect(domain.root), outcome: 'root', linkId: null, slug: '' };
-  const path = decodePath(pathname);
+async function decide(env: Env, domain: DomainConfig, url: URL): Promise<Decision | Response> {
+  if (url.pathname === '/') return { response: redirect(domain.root), outcome: 'root', linkId: null, slug: '' };
+  const path = decodePath(url.pathname);
+  if (path?.endsWith('+')) {
+    // A preview is not a visit, so it records nothing. Its Continue button is the short link, which does.
+    const slug = path.slice(0, -1);
+    const next = `/${slug}${url.search}`;
+    const result = await resolveSlug(env, domain.host, slug, (to) => previewPage(withQuery(to, url.search), next));
+    return result instanceof Response ? result : result.response;
+  }
   const reserved = path === null ? null : reservedResponse(path);
-  return reserved ?? (await resolveSlug(env, domain.host, path));
+  return reserved ?? (await resolveSlug(env, domain.host, path, (to) => redirect(withQuery(to, url.search))));
 }
 
 /** Local development runs over plain http. */
@@ -92,7 +106,7 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
     return new Response(null, { status: 301, headers: { Location: url.href, 'Cache-Control': 'private, no-store' } });
   }
 
-  const decision = await decide(env, domain, url.pathname);
+  const decision = await decide(env, domain, url);
   if (decision instanceof Response) return decision;
 
   // A click is recorded only when there is an outcome to record: not for reserved paths or outages.

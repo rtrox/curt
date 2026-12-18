@@ -20,10 +20,10 @@ describe('redirects', () => {
     expect(t.calls.d1).toBe(0);
   });
 
-  it('matches any case, a trailing slash and percent-encoding, and drops the query', async () => {
+  it('matches any case, a trailing slash and percent-encoding', async () => {
     await kvPut('go.example', 'mixed', { destination: 'https://example.com/x?a=1' });
     const t = setup();
-    for (const url of ['https://go.example/MiXeD', 'https://GO.EXAMPLE/mixed/', 'https://go.example/%6Dixed', 'https://go.example/mixed?b=2&c=3', 'https://go.example./mixed']) {
+    for (const url of ['https://go.example/MiXeD', 'https://GO.EXAMPLE/mixed/', 'https://go.example/%6Dixed', 'https://go.example/mixed?', 'https://go.example./mixed']) {
       const r = await t.send(url);
       expect([r.status, location(r)], url).toEqual([302, 'https://example.com/x?a=1']);
     }
@@ -104,6 +104,94 @@ describe('redirects', () => {
     await d1Put('go.example', 'js2', { destination: 'not a url' });
     const t = setup();
     for (const slug of ['js', 'js2']) expect((await t.send(`https://go.example/${slug}`)).status).toBe(404);
+  });
+});
+
+describe('query strings', () => {
+  const cases: [string, string, string][] = [
+    ['https://example.com/x', '?utm_source=mail', 'https://example.com/x?utm_source=mail'],
+    ['https://example.com/x?a=1', '?b=2&c=3', 'https://example.com/x?a=1&b=2&c=3'],
+    ['https://example.com/x?a=1', '?a=9&b=2', 'https://example.com/x?a=1&b=2'],
+    ['https://example.com/x?a+b=1', '?a%20b=9', 'https://example.com/x?a+b=1'],
+    ['https://example.com/x', '?b=1&b=2&&flag', 'https://example.com/x?b=1&b=2&flag'],
+    ['https://example.com/x#top', '?b=2', 'https://example.com/x?b=2#top'],
+    ['https://example.com/x', '?q=%E2%9C%93%26', 'https://example.com/x?q=%E2%9C%93%26'],
+  ];
+
+  it('adds the visitor\'s query to the destination, keeping the link\'s own values', async () => {
+    const t = setup();
+    for (const [i, [destination, search, expected]] of cases.entries()) {
+      await kvPut('go.example', `q${i}`, { destination });
+      const r = await t.send(`https://go.example/q${i}${search}`);
+      expect([r.status, location(r)], `${destination} + ${search}`).toEqual([302, expected]);
+    }
+    expect(t.points).toHaveLength(cases.length);
+  });
+
+  it('is not added to a bare domain\'s root page', async () => {
+    const r = await setup().send('https://go.example/?utm_source=mail');
+    expect(location(r)).toBe('https://example.com/home');
+  });
+});
+
+describe('previews', () => {
+  it('show where a link goes without going there, and record nothing', async () => {
+    await kvPut('go.example', 'peek', { destination: 'https://Example.com/a?x=1&y=2' });
+    const t = setup();
+    for (const path of ['peek+', 'PEEK+', 'peek%2B', 'peek+/']) {
+      const r = await t.send(`https://go.example/${path}`);
+      const html = await r.text();
+      expect(r.status, path).toBe(200);
+      expect(r.headers.get('Location')).toBeNull();
+      expect(r.headers.get('Content-Type')).toBe('text/html; charset=utf-8');
+      expect(r.headers.get('Content-Security-Policy')).toContain("default-src 'none'");
+      expect(r.headers.get('X-Robots-Tag')).toBe('noindex');
+      expect(html).toContain('<h1>example.com</h1>');
+      expect(html).toContain('https://example.com/a?x=1&amp;y=2');
+      expect(html).toContain('href="/peek"');
+    }
+    expect(t.points).toHaveLength(0);
+  });
+
+  it('carry the query into the destination shown and into the Continue link', async () => {
+    await kvPut('go.example', 'peekq', { destination: 'https://example.com/a?x=1' });
+    const html = await (await setup().send('https://go.example/peekq+?x=9&utm_source=mail')).text();
+    expect(html).toContain('https://example.com/a?x=1&amp;utm_source=mail');
+    expect(html).toContain('href="/peekq?x=9&amp;utm_source=mail"');
+  });
+
+  it('escape the destination', async () => {
+    await kvPut('go.example', 'peekx', { destination: 'https://example.com/a?q=\'"<b>#"<i>' });
+    const html = await (await setup().send('https://go.example/peekx+')).text();
+    const shown = /<p class="dest">(.*?)<\/p>/.exec(html)?.[1] ?? '';
+    expect(shown).not.toMatch(/[<>"']/);
+    expect(html).not.toContain('<b>');
+    expect(html).not.toContain('<i>');
+  });
+
+  it('give the usual error pages for missing, disabled and expired links, and record nothing', async () => {
+    await kvPut('go.example', 'peekoff', { disabled: true });
+    await kvPut('go.example', 'peekold', { expiresAt: now() - 60 });
+    const t = setup();
+    for (const [path, status] of [['nopeek+', 404], ['peekoff+', 410], ['peekold+', 410], ['+', 404], ['a++', 404], ['robots.txt+', 404]] as const) {
+      const r = await t.send(`https://go.example/${path}`);
+      expect(r.status, path).toBe(status);
+      expect(await r.text()).not.toContain('href=');
+    }
+    expect(t.points).toHaveLength(0);
+  });
+
+  it('work from D1 when KV has no copy', async () => {
+    await d1Put('go.example', 'peekd1', { destination: 'https://example.com/fresh' });
+    const r = await setup().send('https://go.example/peekd1+');
+    expect(await r.text()).toContain('https://example.com/fresh');
+  });
+
+  it('answer HEAD without a body', async () => {
+    await kvPut('go.example', 'peekhead');
+    const r = await setup().send('https://go.example/peekhead+', { method: 'HEAD' });
+    expect(r.status).toBe(200);
+    expect(await r.text()).toBe('');
   });
 });
 

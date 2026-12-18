@@ -109,6 +109,8 @@ Let one tool own each resource. If OpenTofu manages custom domains, leave them o
 
 ## Use
 
+Add `+` to any short link to see where it goes without going there. A query on a short link, such as `?utm_source=newsletter`, is passed on to the destination.
+
 - [Command line](cli/README.md)
 - [Grafana and Prometheus](grafana/README.md)
 - [Operations](docs/OPERATIONS.md): access, backups, key rotation, limits

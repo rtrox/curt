@@ -44,6 +44,8 @@ Sized for: a few signed-in users, 10,000 links, 10,000 clicks/day.
 - **R5** A new link works as soon as it is created: if KV has no entry, the Worker looks in D1 before returning 404.
 - **R6** Edits, disabling and deletion may take up to about 60 seconds, occasionally longer, where a location holds a cached copy.
 - **R7** A failure to record a click never blocks or fails the redirect.
+- **R8** Adding `+` to a link (`/<slug>+`) shows its destination on a page instead of redirecting, and records no click. The page's Continue button goes through the short link, so following it counts.
+- **R9** A query on the short link is added to the destination, so campaign parameters survive. A parameter the destination already has keeps the destination's value. The bare domain's root page does not get the query.
 
 ### Links
 - **L1** Paste a URL and get a random six-character slug, drawn from 31 lowercase letters and digits that are hard to confuse (about 887 million combinations).

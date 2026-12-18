@@ -139,8 +139,10 @@ Key `salt:<UTC day>` holds the visitor-hash salt with a 48-hour expiry. Isolates
 2. Read KV with the default 60-second cache.
 3. On a miss, read D1 from the primary by `(domain, slug)`. Not found: 404.
 4. Disabled or expired: 410.
-5. Return 302 with `Cache-Control: private, no-store`.
+5. Return 302 with `Cache-Control: private, no-store`. Any query on the request is added to the destination, except parameters the destination already has, so a visitor cannot change a value the owner set.
 6. Write the click point after the response is decided. Errors are swallowed and counted in logs.
+
+A path ending in `+` is a preview. Steps 2 to 4 run on the slug without the `+`. A working link gets a page showing its host and full destination, with the query added as in step 5, and a Continue link to the short link itself. Missing, disabled and expired links get their usual pages. Previews record no click. The page is built like the error pages: escaped values, no script, and a policy that allows only its own style.
 
 If KV throws, go to step 3. If D1 also throws, return 503 with `Retry-After`.
 
