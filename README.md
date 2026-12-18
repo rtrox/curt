@@ -79,6 +79,22 @@ npx wrangler secret put AE_TOKEN -c wrangler.deploy.local.jsonc
 
 Let one tool own each resource. If OpenTofu manages custom domains, leave them out of the Wrangler configuration.
 
+### Deploy on every push to main
+
+[Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/), Cloudflare's own Git integration, can run the tests and deploy both Workers whenever `main` changes, so no deploy credential is stored in GitHub. Deploy once from your machine first, so both Workers exist. Then, for each Worker, in **Workers & Pages › the Worker › Settings › Build**:
+
+1. **Connect** this repository. Install the Cloudflare GitHub app for this repository only.
+2. **Root directory:** `workers/admin` or `workers/redirect`.
+3. **Build command:** `sh ../../scripts/workers-build.sh build`. **Deploy command:** `sh ../../scripts/workers-build.sh deploy`.
+4. **Branch control:** production branch `main`, and turn off builds for other branches. Pull requests then never build.
+5. **Build watch paths**, so a change to the docs deploys nothing. Admin: `workers/admin/*`, `web/*`, `migrations/*`, `packages/*`, `scripts/*`, `package.json`, `package-lock.json`. Redirect: `workers/redirect/*`, `packages/*`, `scripts/*`, `package.json`, `package-lock.json`.
+6. **Build variables:** add a secret `CURT_DEPLOY_ENV` holding your variables file, base64-encoded: `base64 -w0 my.env` (`base64 -i my.env` on macOS). Both Workers need it, and both copies must change together.
+7. **API token:** the admin Worker applies migrations, which the token Workers Builds creates by default cannot do. Give the admin Worker a token of your own with the default token's permissions plus **D1: Edit**. The redirect Worker can keep the default one.
+
+Every build runs the whole test suite before deploying, and only the admin build applies migrations. The two builds run separately and in no set order, so a redirect change that depends on a new migration should land after the commit that adds it. Secrets set with `wrangler secret put` are kept across deploys. Deploying from your machine still works, and a later build replaces what you deployed.
+
+A deploy token can change every Worker on the account; Cloudflare cannot limit one to a single Worker. Workers Builds keeps that token in Cloudflare instead of GitHub, but anyone who can push to `main` can deploy. Protect the branch accordingly.
+
 ### Variables
 
 | Name | Worker | Meaning |

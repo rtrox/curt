@@ -258,7 +258,7 @@ Counters are totals since the month began, so a missed scrape loses nothing with
 ## 12. Deployment
 
 - **OpenTofu** (the owner's own infrastructure repo) manages D1, KV, DNS, custom domains, rate-limit rules and tokens.
-- **Wrangler**, from the owner's machine with their own login, manages Worker code and migrations. Automated deploys are deferred: a deploy token cannot be limited to one Worker, so they need their own design.
+- **Wrangler** manages Worker code and migrations: from the owner's machine with their own login, or from Workers Builds on every push to `main` through `scripts/workers-build.sh`. Workers Builds keeps the deploy token in Cloudflare, because a deploy token cannot be limited to one Worker and a GitHub secret on a public repository is a wider exposure. Each build runs the full test suite before deploying; only the admin build applies migrations.
 - Each resource has one manager. Custom domains are not in the wrangler config when OpenTofu owns them.
 - Users without OpenTofu follow a wrangler-only path in the README.
 - Migrations only add, run before deploy, and stay compatible with the previous Worker version, so rollback is a redeploy.
