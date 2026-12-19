@@ -89,7 +89,9 @@ Let one tool own each resource. If OpenTofu manages custom domains, leave them o
 4. **Branch control:** production branch `main`, and turn off builds for other branches. Pull requests then never build.
 5. **Build watch paths**, so a change to the docs deploys nothing. Admin: `workers/admin/*`, `web/*`, `migrations/*`, `packages/*`, `scripts/*`, `package.json`, `package-lock.json`. Redirect: `workers/redirect/*`, `packages/*`, `scripts/*`, `package.json`, `package-lock.json`.
 6. **Build variables:** add a secret `CURT_DEPLOY_ENV` holding your variables file, base64-encoded: `base64 -w0 my.env` (`base64 -i my.env` on macOS). Both Workers need it, and both copies must change together.
-7. **API token:** the admin Worker applies migrations, which the token Workers Builds creates by default cannot do. Give the admin Worker a token of your own with the default token's permissions plus **D1: Edit**. The redirect Worker can keep the default one.
+7. **API token:** the token Workers Builds creates for you cannot apply migrations, and it can edit R2, KV and routes across the account. Use one token of your own for both Workers instead: a user API token with Account › Account Settings › Read, Account › Workers Scripts › Edit, Account › D1 › Edit, User › User Details › Read and User › Memberships › Read. It needs no R2, KV or routes permissions, because a deploy only binds resources that already exist. The dashboard can only create a new token, so [attach yours through the API](docs/OPERATIONS.md#workers-builds-token).
+
+Reconnecting a repository resets that Worker's build settings and variables, so check them afterwards. **Retry build** in the dashboard starts a build without a new commit.
 
 Every build runs the whole test suite before deploying, and only the admin build applies migrations. The two builds run separately and in no set order, so a redirect change that depends on a new migration should land after the commit that adds it. Secrets set with `wrangler secret put` are kept across deploys. Deploying from your machine still works, and a later build replaces what you deployed.
 

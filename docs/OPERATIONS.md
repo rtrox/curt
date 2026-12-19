@@ -104,6 +104,46 @@ Restore into a new database, so the current one stays until you have checked the
 | `AE_TOKEN` | Create a new token, set it, delete the old one | Stats unavailable if it is wrong |
 | `D1_EXPORT_TOKEN` | Create a new token, set it, delete the old one | That day's copy fails if it is wrong, and is retried hourly |
 | API token | Create, swap, revoke in the dashboard | |
+| Workers Builds token | Attach the new token as below, then delete the old one | Builds fail if it is wrong. Deployed Workers keep running |
+
+## Workers Builds token
+
+The dashboard can only give a build a token it creates itself. To use your own deploy token (see the [README](../README.md#deploy-on-every-push-to-main) for its permissions), register it with the Builds API and point each Worker's build at it. Those calls need a second, short-lived user token with only **Account › Workers CI › Edit**; delete it when you are done.
+
+Enter both tokens without echoing them or leaving them in your shell history:
+
+```bash
+read -rs CI_TOKEN && read -rs DEPLOY_TOKEN && export CI_TOKEN DEPLOY_TOKEN
+```
+
+```bash
+API=https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID
+DEPLOY_ID=$(curl -s -H "Authorization: Bearer $DEPLOY_TOKEN" https://api.cloudflare.com/client/v4/user/tokens/verify | jq -r .result.id)
+BUILD_TOKEN=$(jq -n --arg s "$DEPLOY_TOKEN" --arg id "$DEPLOY_ID" '{build_token_name: "curt-deploy", build_token_secret: $s, cloudflare_token_id: $id}' \
+  | curl -s -X POST -H "Authorization: Bearer $CI_TOKEN" -H 'Content-Type: application/json' --data-binary @- "$API/builds/tokens" \
+  | jq -r .result.build_token_uuid)
+echo "$BUILD_TOKEN"
+```
+
+Then, for each Worker, find its build trigger by the Worker's script tag and point the trigger at the new token:
+
+```bash
+for worker in curt-admin curt-redirect; do
+  tag=$(curl -s -H "Authorization: Bearer $DEPLOY_TOKEN" "$API/workers/scripts" | jq -r --arg w "$worker" '.result[] | select(.id == $w) | .tag')
+  trigger=$(curl -s -H "Authorization: Bearer $CI_TOKEN" "$API/builds/workers/$tag/triggers" | jq -r '.result[0].trigger_uuid')
+  curl -s -X PATCH -H "Authorization: Bearer $CI_TOKEN" -H 'Content-Type: application/json' \
+    --data "{\"build_token_uuid\": \"$BUILD_TOKEN\"}" "$API/builds/triggers/$trigger" | jq -c '{success, errors}'
+done
+```
+
+Use your Workers' names if you renamed them. Start a build on each with **Retry build** and check that it deploys. Then remove the tokens the dashboard created:
+
+```bash
+curl -s -H "Authorization: Bearer $CI_TOKEN" "$API/builds/tokens" | jq -r '.result[] | "\(.build_token_uuid) \(.build_token_name)"'
+curl -s -X DELETE -H "Authorization: Bearer $CI_TOKEN" "$API/builds/tokens/<uuid>"
+```
+
+Removing a build token from Workers Builds may leave the API token itself in place, so delete the old tokens and the Workers CI token in the dashboard too (under **My Profile › API Tokens**, or the account's own **API Tokens** page for account-owned ones), then `unset CI_TOKEN DEPLOY_TOKEN`.
 
 ## If KV and D1 disagree
 
