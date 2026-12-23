@@ -93,7 +93,7 @@ export async function backupDaily(env: Env, now: Date, fetcher: typeof fetch = f
   return 'done';
 }
 
-/** When the newest copy was written, looking back two days, or null if there is none. */
+/** When the newest copy was written, from the last three days' copies (today's and the two before), or null if there is none. */
 export async function lastBackup(bucket: R2Bucket, now: Date): Promise<Date | null> {
   for (let back = 0; back < 3; back++) {
     const head = await bucket.head(backupKey(new Date(now.getTime() - back * 86_400_000)));
